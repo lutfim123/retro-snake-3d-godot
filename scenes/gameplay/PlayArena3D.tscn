@@ -1,0 +1,19 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scenes/gameplay/PlayArena3D.gd" id="1_arena"]
+[ext_resource type="Script" path="res://scenes/gameplay/ArenaCamera3D.gd" id="2_cam3d"]
+[ext_resource type="PackedScene" path="res://scenes/gameplay/Snake3D.tscn" id="3_snake"]
+[ext_resource type="PackedScene" path="res://scenes/gameplay/HUD.tscn" id="4_hud"]
+
+[node name="PlayArena3D" type="Node3D"]
+script = ExtResource("1_arena")
+
+[node name="ArenaCamera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.53, 0.848, 0, -0.848, 0.53, 0, 22.8, 14.5)
+current = true
+fov = 46.0
+script = ExtResource("2_cam3d")
+
+[node name="Snake3D" parent="." instance=ExtResource("3_snake")]
+
+[node name="HUD" parent="." instance=ExtResource("4_hud")]

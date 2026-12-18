@@ -1,0 +1,29 @@
+# Godot 4+ specific ignores
+.godot/
+.import/
+export_presets.cfg
+*.translation
+
+# Godot-specific build / export artifacts
+*.exe
+*.pck
+*.apk
+*.aab
+*.console.exe
+build/
+exports/
+
+# Local encrypted save files & offline trade tickets
+*.dat
+*.bak
+*.snktrade
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
