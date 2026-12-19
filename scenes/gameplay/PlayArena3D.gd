@@ -29,6 +29,10 @@ var apple_point_value: int = 10
 var min_tick_delay: float = 0.090
 var speed_step: float = 0.003
 
+# Pelacak Ekonomi Sesi (Run)
+var run_coins_earned: int = 0
+var run_apples_eaten: int = 0
+
 # State Special Event: Tikus Langka 3D
 var rare_mouse_node: Node3D = null
 var rare_mouse_body_pivot: Node3D = null
@@ -62,6 +66,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_view_level_menu_after_clear()
 		elif snake_3d.is_dead():
 			AudioManager.play_click()
+			EconomyManager.clear_wager()
 			GameManager.go_to_main_menu(GameManager.current_level)
 		else:
 			toggle_pause_game()
@@ -84,10 +89,13 @@ func _process(delta: float) -> void:
 	_process_rare_mouse_event(delta)
 
 
-## Memulai sesi permainan baru (skor di-reset ke 0).
+## Memulai sesi permainan baru (skor & statistik sesi di-reset ke 0).
 func start_new_run(level_num: int) -> void:
 	GameManager.current_level = clampi(level_num, 1, SaveManager.get_unlocked_level())
 	GameManager.reset_run_score()
+	run_coins_earned = 0
+	run_apples_eaten = 0
+	hud.update_wager_banner(EconomyManager.active_wager)
 	_load_stage(GameManager.current_level)
 
 
@@ -205,6 +213,7 @@ func _connect_signals() -> void:
 	)
 	hud.main_menu_requested.connect(func() -> void:
 		AudioManager.play_click()
+		EconomyManager.clear_wager()
 		GameManager.go_to_main_menu(GameManager.current_level)
 	)
 	hud.next_level_requested.connect(_on_advance_next_level_requested)
@@ -213,7 +222,7 @@ func _connect_signals() -> void:
 		snake_3d.inject_direction(dir_vec)
 	)
 
-	GameManager.camera_mode_changed.emit(arena_camera.get_current_preset_name())
+	GameManager.notify_camera_mode(arena_camera.get_current_preset_name())
 
 
 func _on_snake_started_moving() -> void:
@@ -222,9 +231,51 @@ func _on_snake_started_moving() -> void:
 
 func _on_snake_apple_eaten(eaten_cell: Vector2i) -> void:
 	AudioManager.play_eat_apple()
+	run_apples_eaten += 1
+
+	var lv := GameManager.current_level
+	var apple_coins := EconomyManager.get_apple_coin_reward(lv)
+	var streak_coins := 0
+	if run_apples_eaten % 5 == 0:
+		streak_coins = EconomyManager.get_streak_coin_reward(lv)
+
+	var total_gain := apple_coins + streak_coins
+	var should_save_checkpoint := (streak_coins > 0)
+	EconomyManager.add_coins(total_gain, false, should_save_checkpoint)
+	run_coins_earned += total_gain
+	hud.flash_coin_gain(total_gain)
+
 	var burst_pos := GameManager.grid_to_world(eaten_cell, 0.5)
 	ProceduralMeshBuilder.spawn_burst_particles_3d(self, burst_pos, Color("#e84638"), 18)
-	ProceduralMeshBuilder.spawn_floating_text_3d(self, burst_pos, "+%d" % apple_point_value, Color("#d4e6b5"))
+	ProceduralMeshBuilder.spawn_floating_text_3d(
+		self,
+		burst_pos,
+		"+%d PTS  +%d 🪙" % [apple_point_value, apple_coins],
+		Color("#d4e6b5")
+	)
+
+	if streak_coins > 0:
+		AudioManager.play_coin_pickup()
+		ProceduralMeshBuilder.spawn_floating_text_3d(
+			self,
+			burst_pos + Vector3(0.0, 0.52, 0.0),
+			"STREAK 5x! +%d 🪙" % streak_coins,
+			Color("#ffd54f")
+		)
+
+	# Evaluasi Progres Kontrak Taruhan Pre-Run Wager
+	var wager_payout := EconomyManager.record_wager_apple_progress()
+	if wager_payout > 0:
+		run_coins_earned += wager_payout
+		AudioManager.play_jackpot_bell()
+		arena_camera.trigger_shake(0.32, 0.28)
+		ProceduralMeshBuilder.spawn_coin_shower_3d(self, burst_pos + Vector3(0.0, 0.35, 0.0), 30)
+		ProceduralMeshBuilder.spawn_floating_text_3d(
+			self,
+			burst_pos + Vector3(0.0, 0.95, 0.0),
+			"KONTRAK MENANG! +%d 🪙" % wager_payout,
+			Color("#ffe066")
+		)
 
 	SaveManager.record_apple_eaten()
 	GameManager.add_score(apple_point_value)
@@ -240,12 +291,17 @@ func _on_snake_apple_eaten(eaten_cell: Vector2i) -> void:
 
 func _on_snake_mouse_eaten(eaten_cell: Vector2i) -> void:
 	AudioManager.play_mouse_fanfare()
+	var mouse_coins := EconomyManager.get_rare_mouse_coin_reward(GameManager.current_level)
+	EconomyManager.add_coins(mouse_coins, false, true)
+	run_coins_earned += mouse_coins
+	hud.flash_coin_gain(mouse_coins)
+
 	var burst_pos := GameManager.grid_to_world(eaten_cell, 0.55)
-	ProceduralMeshBuilder.spawn_burst_particles_3d(self, burst_pos, Color("#ffd54f"), 28)
+	ProceduralMeshBuilder.spawn_coin_shower_3d(self, burst_pos, 26)
 	ProceduralMeshBuilder.spawn_floating_text_3d(
 		self,
 		burst_pos,
-		"+%d PTS! +%d EXP!" % [GameManager.RARE_MOUSE_BONUS_POINTS, GameManager.RARE_MOUSE_BONUS_EXP],
+		"+%d PTS! +%d EXP! +%d 🪙!" % [GameManager.RARE_MOUSE_BONUS_POINTS, GameManager.RARE_MOUSE_BONUS_EXP, mouse_coins],
 		Color("#ffe066")
 	)
 	arena_camera.trigger_shake(0.24, 0.22)
@@ -253,7 +309,7 @@ func _on_snake_mouse_eaten(eaten_cell: Vector2i) -> void:
 	_clear_rare_mouse(false)
 	SaveManager.record_mouse_caught()
 	GameManager.add_score(GameManager.RARE_MOUSE_BONUS_POINTS)
-	GameManager.rare_mouse_caught.emit(GameManager.current_level)
+	GameManager.notify_rare_mouse_caught(GameManager.current_level)
 
 	_gain_level_exp(GameManager.RARE_MOUSE_BONUS_EXP)
 
@@ -276,6 +332,12 @@ func _trigger_level_complete() -> void:
 	ProceduralMeshBuilder.spawn_burst_particles_3d(self, Vector3(0.0, 1.5, -1.0), Color("#9eb382"), 30)
 	ProceduralMeshBuilder.spawn_burst_particles_3d(self, Vector3(4.0, 1.2, 0.0), Color("#63e6be"), 26)
 
+	var clear_coins := EconomyManager.get_level_clear_coin_reward(GameManager.current_level)
+	if clear_coins > 0:
+		EconomyManager.add_coins(clear_coins, false, true)
+		run_coins_earned += clear_coins
+		hud.flash_coin_gain(clear_coins)
+
 	var next_lv := mini(GameManager.current_level + 1, 3)
 	SaveManager.unlock_level(next_lv)
 	var next_cfg := GameManager.get_level_config(next_lv)
@@ -284,7 +346,8 @@ func _trigger_level_complete() -> void:
 		str(level_cfg.get("name", "CLASSIC")),
 		next_lv,
 		str(next_cfg.get("name", "TUNNELS")),
-		GameManager.current_score
+		GameManager.current_score,
+		clear_coins
 	)
 
 
@@ -298,6 +361,7 @@ func _on_advance_next_level_requested() -> void:
 
 func _on_view_level_menu_after_clear() -> void:
 	AudioManager.play_click()
+	EconomyManager.clear_wager()
 	var newly_unlocked := clampi(GameManager.current_level + 1, 1, 3)
 	GameManager.go_to_main_menu(newly_unlocked)
 
@@ -305,6 +369,15 @@ func _on_view_level_menu_after_clear() -> void:
 func _on_snake_crashed(reason: String, crash_cell: Vector2i) -> void:
 	_clear_rare_mouse(false)
 	AudioManager.play_crash_gameover()
+
+	if GameManager.is_new_high_score_in_run and GameManager.current_score > 0:
+		EconomyManager.add_coins(EconomyManager.NEW_HIGH_SCORE_BONUS_COINS, false, false)
+		run_coins_earned += EconomyManager.NEW_HIGH_SCORE_BONUS_COINS
+
+	var wager_report := EconomyManager.finalize_wager_on_game_over()
+	if str(wager_report.get("status", "")) == "LOST":
+		AudioManager.play_bet_lost()
+
 	var crash_world := GameManager.grid_to_world(crash_cell, 0.55)
 	ProceduralMeshBuilder.spawn_burst_particles_3d(self, crash_world, Color("#9eb382"), 26)
 	arena_camera.trigger_shake(0.48, 0.36)
@@ -316,7 +389,9 @@ func _on_snake_crashed(reason: String, crash_cell: Vector2i) -> void:
 		str(level_cfg.get("name", "CLASSIC")),
 		GameManager.current_score,
 		SaveManager.get_high_score(),
-		GameManager.is_new_high_score_in_run
+		GameManager.is_new_high_score_in_run,
+		run_coins_earned,
+		wager_report
 	)
 
 

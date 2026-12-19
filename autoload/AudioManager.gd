@@ -62,6 +62,26 @@ func play_crash_gameover() -> void:
 	_play_cached("crash", -2.5)
 
 
+func play_coin_pickup() -> void:
+	_play_cached("coin_pickup", -4.5)
+
+
+func play_reel_stop() -> void:
+	_play_cached("reel_stop", -3.5)
+
+
+func play_jackpot_bell() -> void:
+	_play_cached("jackpot_bell", -2.5)
+
+
+func play_bet_lost() -> void:
+	_play_cached("bet_lost", -3.0)
+
+
+func play_coin_flip() -> void:
+	_play_cached("coin_flip", -4.5)
+
+
 func set_bgm_paused(paused: bool) -> void:
 	if _bgm_player != null:
 		_bgm_player.stream_paused = paused
@@ -148,6 +168,41 @@ func _prebuild_all_waveforms() -> void:
 		{"freq_start": 320.0, "freq_end": 65.0, "dur": 0.38, "wave": WaveType.SAWTOOTH, "vol": 0.68, "noise_mix": 0.28}
 	])
 
+	# 8b. SFX Kasino & Ekonomi Bagian 3
+	# Denting koin metalik tinggi ganda (1200 Hz -> 1600 Hz, 70ms)
+	_streams["coin_pickup"] = _synth_sequence([
+		{"freq_start": 1200.0, "freq_end": 1240.0, "dur": 0.032, "wave": WaveType.SINE, "vol": 0.60},
+		{"freq_start": 1600.0, "freq_end": 1680.0, "dur": 0.045, "wave": WaveType.SINE, "vol": 0.65}
+	])
+
+	# Bunyi mekanis roda slot berhenti (clunk 180 Hz, 45ms)
+	_streams["reel_stop"] = _synth_sequence([
+		{"freq_start": 185.0, "freq_end": 92.0, "dur": 0.046, "wave": WaveType.SQUARE, "vol": 0.65, "noise_mix": 0.22}
+	])
+
+	# Rentetan lonceng arpeggio Jackpot meriah (650ms)
+	_streams["jackpot_bell"] = _synth_sequence([
+		{"freq_start": 1046.50, "freq_end": 1046.50, "dur": 0.075, "wave": WaveType.SQUARE, "vol": 0.56},
+		{"freq_start": 1318.51, "freq_end": 1318.51, "dur": 0.075, "wave": WaveType.SQUARE, "vol": 0.58},
+		{"freq_start": 1567.98, "freq_end": 1567.98, "dur": 0.075, "wave": WaveType.SQUARE, "vol": 0.60},
+		{"freq_start": 2093.00, "freq_end": 2093.00, "dur": 0.095, "wave": WaveType.SQUARE, "vol": 0.64},
+		{"freq_start": 1567.98, "freq_end": 1567.98, "dur": 0.070, "wave": WaveType.SQUARE, "vol": 0.58},
+		{"freq_start": 2093.00, "freq_end": 2093.00, "dur": 0.095, "wave": WaveType.SQUARE, "vol": 0.65},
+		{"freq_start": 2637.02, "freq_end": 2660.00, "dur": 0.165, "wave": WaveType.SQUARE, "vol": 0.68}
+	])
+
+	# Taruhan kalah / hangus (nada turun wah-wah minor, 350ms)
+	_streams["bet_lost"] = _synth_sequence([
+		{"freq_start": 392.0, "freq_end": 370.0, "dur": 0.09, "wave": WaveType.SAWTOOTH, "vol": 0.55},
+		{"freq_start": 349.23, "freq_end": 330.0, "dur": 0.09, "wave": WaveType.SAWTOOTH, "vol": 0.55},
+		{"freq_start": 311.13, "freq_end": 220.0, "dur": 0.17, "wave": WaveType.SAWTOOTH, "vol": 0.60}
+	])
+
+	# Lempar koin ke udara (zing metalik)
+	_streams["coin_flip"] = _synth_sequence([
+		{"freq_start": 880.0, "freq_end": 1760.0, "dur": 0.06, "wave": WaveType.TRIANGLE, "vol": 0.55}
+	])
+
 	# 9. BGM Loop Retro Bassline lembut (16 ketukan @ 0.20s = 3.2s loop)
 	var bgm_notes: Array[float] = [
 		110.0, 0.0, 110.0, 130.81,
@@ -195,8 +250,8 @@ func _synth_sequence(segments_cfg: Array, loop_enabled: bool = false) -> AudioSt
 		var amp := float(seg.get("vol", 0.5))
 		var noise_mix := float(seg.get("noise_mix", 0.0))
 
-		var attack_samples := mini(int(0.004 * SAMPLE_RATE), seg_samples / 4)
-		var release_samples := mini(int(0.014 * SAMPLE_RATE), seg_samples / 3)
+		var attack_samples: int = mini(int(0.004 * float(SAMPLE_RATE)), int(floor(float(seg_samples) * 0.25)))
+		var release_samples: int = mini(int(0.014 * float(SAMPLE_RATE)), int(floor(float(seg_samples) / 3.0)))
 
 		for i in range(seg_samples):
 			var t := float(i) / float(maxi(1, seg_samples - 1))

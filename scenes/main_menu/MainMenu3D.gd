@@ -1,10 +1,10 @@
 extends Node3D
 ## MainMenu3D.gd
 ## Menu Utama Retro Snake 3D dengan latar belakang Diorama Arena 3D Live:
-## - Kamera 3D mengorbit pusat arena 10 derajat/detik
-## - Ular AI 3D mengejar apel secara otomatis di antara rintangan 3D
+## - Kamera 3D mengorbit pusat arena 10 derajat/detik & Ular AI 3D mengejar apel
 ## - Pemilih Level dengan Strict Level Locking, efek shake & SFX locked buzz
-## - Hub navigasi fitur siap sambung untuk Bagian 3, 4, dan 5.
+## - Saldo Snake Coins Live, Modal Pemilihan Kontrak Pre-Run Wager (Reguler / Perunggu / Perak / Daredevil Slider)
+## - Navigasi aktif ke Ruang 3D Arcade Casino Lounge (Bagian 3) serta hub Bagian 4-5.
 
 const ORBIT_SPEED_DEG: float = 10.0
 const ORBIT_RADIUS: float = 24.5
@@ -26,7 +26,8 @@ var _orbit_angle: float = 0.35
 var _anim_clock: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
-# Referensi UI
+# Referensi UI Utama
+var _coins_badge_label: Label
 var _fs_btn: Button
 var _mute_btn: Button
 var _selector_card: Control
@@ -39,6 +40,18 @@ var _warning_label: Label
 var _start_btn: Button
 var _toast_panel: PanelContainer
 var _toast_label: Label
+
+# Referensi Modal Pre-Run Wager
+var _wager_modal: Control
+var _selected_contract_id: String = "none"
+var _daredevil_bet_amount: int = 300
+var _contract_buttons: Dictionary = {}
+var _daredevil_slider_row: HBoxContainer
+var _daredevil_slider: HSlider
+var _daredevil_info_label: Label
+var _wager_summary_label: Label
+var _wager_error_label: Label
+var _wager_launch_btn: Button
 
 var _warning_tween: Tween = null
 var _shake_tween: Tween = null
@@ -59,9 +72,20 @@ func _ready() -> void:
 
 	_apply_preview_level_to_diorama(selected_level)
 	_refresh_level_selector_ui()
+	_refresh_coins_display()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _wager_modal != null and _wager_modal.visible:
+		if event.is_action_pressed("toggle_pause"):
+			AudioManager.play_click()
+			_wager_modal.visible = false
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("confirm_action"):
+			_confirm_wager_and_launch()
+			get_viewport().set_input_as_handled()
+		return
+
 	if event.is_action_pressed("move_left"):
 		_change_selected_level(-1)
 		get_viewport().set_input_as_handled()
@@ -69,7 +93,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_change_selected_level(1)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("confirm_action"):
-		_attempt_start_selected_level()
+		_attempt_open_wager_or_start()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey:
 		var kev := event as InputEventKey
@@ -88,20 +112,17 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	_anim_clock += delta
 
-	# Orbit Camera3D perlahan 10 derajat/detik mengelilingi diorama 3D
 	_orbit_angle += deg_to_rad(ORBIT_SPEED_DEG) * delta
 	var cam_x := sin(_orbit_angle) * ORBIT_RADIUS
 	var cam_z := cos(_orbit_angle) * ORBIT_RADIUS
 	orbit_camera.global_position = Vector3(cam_x, ORBIT_HEIGHT, cam_z)
 	orbit_camera.look_at(Vector3(0.0, -0.8, 0.0), Vector3.UP)
 
-	# Animasi putar apel demo 3D
 	if _demo_apple != null and is_instance_valid(_demo_apple):
 		_demo_apple.rotation.y += deg_to_rad(90.0) * delta
 		var base_pos := GameManager.grid_to_world(_demo_food_pos, 0.44)
 		_demo_apple.position = Vector3(base_pos.x, base_pos.y + sin(_anim_clock * 4.0) * 0.12, base_pos.z)
 
-	# Efek denyut halus pada tombol Start
 	if _start_btn != null:
 		var unlocked := selected_level <= SaveManager.get_unlocked_level()
 		if unlocked:
@@ -133,13 +154,96 @@ func _select_specific_level(lv: int) -> void:
 		AudioManager.play_click()
 
 
-func _attempt_start_selected_level() -> void:
+func _attempt_open_wager_or_start() -> void:
 	var unlocked := SaveManager.get_unlocked_level()
 	if selected_level > unlocked:
 		_trigger_locked_feedback()
 		return
 
 	AudioManager.play_click()
+	_open_pre_run_wager_modal()
+
+
+func _open_pre_run_wager_modal() -> void:
+	_selected_contract_id = "none"
+	var coins := EconomyManager.get_coins()
+	var max_bet := maxi(300, coins)
+	_daredevil_slider.min_value = 300.0
+	_daredevil_slider.max_value = float(max_bet)
+	_daredevil_slider.step = 10.0
+	_daredevil_bet_amount = 300
+	_daredevil_slider.value = 300.0
+	_wager_error_label.visible = false
+	_refresh_wager_modal_ui()
+	_wager_modal.visible = true
+
+
+func _select_wager_contract(cid: String) -> void:
+	AudioManager.play_click()
+	_selected_contract_id = cid
+	_wager_error_label.visible = false
+	_refresh_wager_modal_ui()
+
+
+func _refresh_wager_modal_ui() -> void:
+	var coins := EconomyManager.get_coins()
+	var daredevil_target := 20 if selected_level == 1 else 15
+
+	# Perbarui tampilan tombol paket kontrak
+	for cid_var in _contract_buttons.keys():
+		var cid: String = str(cid_var)
+		var btn: Button = _contract_buttons[cid] as Button
+		var is_sel: bool = (cid == _selected_contract_id)
+		var border_col: Color = Color("#ffd54f") if is_sel else Color("#5e754b")
+		var bg_col: Color = Color(0.22, 0.31, 0.14, 0.98) if is_sel else Color(0.11, 0.16, 0.09, 0.92)
+		btn.add_theme_stylebox_override("normal", _make_panel_style(bg_col, border_col, 2 if is_sel else 1))
+
+	_daredevil_slider_row.visible = (_selected_contract_id == "daredevil")
+	_daredevil_slider.editable = (coins >= 300)
+
+	var spec := EconomyManager.build_contract_preview(_selected_contract_id, selected_level, _daredevil_bet_amount)
+	var bet := int(spec.get("bet_amount", 0))
+	var tgt := int(spec.get("target_apples", 0))
+	var pay := int(spec.get("payout", 0))
+
+	_daredevil_info_label.text = "Nominal Daredevil: %d 🪙  (Target %d Apel -> Menang %d 🪙)" % [
+		_daredevil_bet_amount, daredevil_target, int(round(float(_daredevil_bet_amount) * 3.5))
+	]
+
+	if _selected_contract_id == "none":
+		_wager_summary_label.text = "🛡️ MODE REGULER (0 🪙): Bermain tanpa risiko kehilangan koin. Tekan [SPASI] untuk langsung mulai!"
+		_wager_summary_label.add_theme_color_override("font_color", Color("#a9e378"))
+		_wager_launch_btn.text = "[ 🚀 MULAI MAIN TANPA TARUHAN (SPASI) ]"
+	else:
+		_wager_summary_label.text = "🔥 TARUHAN %d 🪙 (Saldo: %d 🪙)  •  SYARAT: Makan %d Apel dalam 1 nyawa  •  HADIAH: %d 🪙!" % [
+			bet, coins, tgt, pay
+		]
+		var affordable := (coins >= bet)
+		_wager_summary_label.add_theme_color_override("font_color", Color("#ffe066") if affordable else Color("#ff8577"))
+		_wager_launch_btn.text = "[ 🔥 KUNCI TARUHAN %d 🪙 & MULAI MAIN (SPASI) ]" % bet
+
+
+func _confirm_wager_and_launch() -> void:
+	var spec := EconomyManager.build_contract_preview(_selected_contract_id, selected_level, _daredevil_bet_amount)
+	var bet := int(spec.get("bet_amount", 0))
+	if not EconomyManager.can_afford(bet):
+		AudioManager.play_locked_buzz()
+		_wager_error_label.text = "❌ SALDO KOIN KURANG! Kamu butuh %d 🪙 (Saldo saat ini: %d 🪙). Pilih paket lebih kecil atau Mode Reguler!" % [
+			bet, EconomyManager.get_coins()
+		]
+		_wager_error_label.visible = true
+		return
+
+	if not EconomyManager.activate_pre_run_wager(_selected_contract_id, selected_level, _daredevil_bet_amount):
+		AudioManager.play_locked_buzz()
+		return
+
+	if bet > 0:
+		AudioManager.play_coin_pickup()
+	else:
+		AudioManager.play_click()
+
+	_wager_modal.visible = false
 	GameManager.start_game_at_level(selected_level)
 
 
@@ -157,7 +261,6 @@ func _trigger_locked_feedback() -> void:
 	_warning_tween.tween_property(_warning_banner, "modulate:a", 0.0, 0.35)
 	_warning_tween.tween_callback(func() -> void: _warning_banner.visible = false)
 
-	# Goyangkan kotak pemilih level secara horizontal
 	if _shake_tween != null and _shake_tween.is_valid():
 		_shake_tween.kill()
 	_selector_card_panel.position.x = 0.0
@@ -181,6 +284,11 @@ func _show_upcoming_feature_toast(feature_title: String, target_part: int) -> vo
 	_toast_tween.tween_callback(func() -> void: _toast_panel.visible = false)
 
 
+func _refresh_coins_display() -> void:
+	if _coins_badge_label != null:
+		_coins_badge_label.text = "🪙 KOIN: %d" % EconomyManager.get_coins()
+
+
 func _refresh_level_selector_ui() -> void:
 	var cfg := GameManager.get_level_config(selected_level)
 	var unlocked := SaveManager.get_unlocked_level()
@@ -189,12 +297,13 @@ func _refresh_level_selector_ui() -> void:
 	var lv_name := str(cfg.get("name", "CLASSIC"))
 	var speed_lbl := str(cfg.get("speed_label", "NORMAL"))
 	var pts := int(cfg.get("apple_points", 10))
+	var coin_per_apple := EconomyManager.get_apple_coin_reward(selected_level)
 	var tgt := int(cfg.get("target_exp", 8))
 	var target_txt := ("%d APEL" % tgt) if tgt > 0 else "ENDLESS ∞"
 
 	_level_title_label.text = "LEVEL %d : %s" % [selected_level, lv_name]
 	if is_open:
-		_level_lock_badge.text = "🔓 TERBUKA — SIAP DIMAINKAN"
+		_level_lock_badge.text = "🔓 TERBUKA — REWARD APEL: +%d PTS & +%d 🪙" % [pts, coin_per_apple]
 		_level_lock_badge.add_theme_color_override("font_color", Color("#a9e378"))
 		_selector_card_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.14, 0.07, 0.90), Color("#9eb382"), 2))
 		_start_btn.text = "[ ▶ MULAI BERMAIN — LEVEL %d (SPASI / ENTER) ]" % selected_level
@@ -204,10 +313,9 @@ func _refresh_level_selector_ui() -> void:
 		_selector_card_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.15, 0.09, 0.08, 0.90), Color("#c95649"), 2))
 		_start_btn.text = "[ 🔒 LEVEL %d MASIH TERKUNCI ]" % selected_level
 
-	_level_detail_label.text = "%s  •  KECEPATAN: %s  •  APEL: +%d PTS  •  TARGET: %s" % [
+	_level_detail_label.text = "%s  •  KECEPATAN: %s  •  TARGET LULUS: %s" % [
 		str(cfg.get("subtitle", "")),
 		speed_lbl,
-		pts,
 		target_txt
 	]
 
@@ -273,6 +381,7 @@ func _connect_signals() -> void:
 
 	GameManager.fullscreen_toggled.connect(_on_fullscreen_toggled)
 	GameManager.mute_toggled.connect(_on_mute_toggled)
+	EconomyManager.coins_changed.connect(func(_bal: int, _d: int) -> void: _refresh_coins_display())
 
 
 func _setup_environment_3d() -> void:
@@ -420,7 +529,7 @@ func _setup_demo_apple_3d() -> void:
 
 
 # ==========================================
-# PEMBANGUNAN UI MAIN MENU DI ATAS DIORAMA 3D
+# PEMBANGUNAN UI MAIN MENU & MODAL WAGER
 # ==========================================
 
 func _build_menu_ui() -> void:
@@ -429,14 +538,13 @@ func _build_menu_ui() -> void:
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	ui_layer.add_child(root)
 
-	# Vignette tipis agar teks menu kontras sementara diorama 3D tetap terlihat jernih
 	var shade := ColorRect.new()
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.color = Color(0.04, 0.07, 0.03, 0.36)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(shade)
 
-	# --- TOP BAR (PLAYER ID + FULLSCREEN & SFX) ---
+	# --- TOP BAR (PLAYER ID + SALDO KOIN + FULLSCREEN & SFX) ---
 	var top_bar := HBoxContainer.new()
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top_bar.offset_left = 20.0
@@ -448,9 +556,15 @@ func _build_menu_ui() -> void:
 
 	var pid := str(SaveManager.data.get("player_profile", {}).get("player_id", "SNK-0000-0000"))
 	var pid_badge := PanelContainer.new()
-	pid_badge.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.12, 0.06, 0.86), Color("#5d7349"), 1))
+	pid_badge.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.12, 0.06, 0.88), Color("#5d7349"), 1))
 	pid_badge.add_child(_make_label("ID: %s" % pid, 13, Color("#9eb382")))
 	top_bar.add_child(pid_badge)
+
+	var coin_badge := PanelContainer.new()
+	coin_badge.add_theme_stylebox_override("panel", _make_panel_style(Color(0.14, 0.12, 0.04, 0.92), Color("#ffd54f"), 2))
+	_coins_badge_label = _make_label("🪙 KOIN: %d" % EconomyManager.get_coins(), 15, Color("#ffd54f"))
+	coin_badge.add_child(_coins_badge_label)
+	top_bar.add_child(coin_badge)
 
 	var top_spacer := Control.new()
 	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -477,7 +591,6 @@ func _build_menu_ui() -> void:
 	center_vbox.add_theme_constant_override("separation", 14)
 	root.add_child(center_vbox)
 
-	# Header Title Card
 	var header_panel := PanelContainer.new()
 	header_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	header_panel.custom_minimum_size = Vector2(650.0, 0.0)
@@ -500,7 +613,6 @@ func _build_menu_ui() -> void:
 	hs_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header_vbox.add_child(hs_lbl)
 
-	# Level Selector Container (dibungkus Control agar shake horizontal mulus di dalam VBoxContainer)
 	_selector_card = Control.new()
 	_selector_card.custom_minimum_size = Vector2(650.0, 118.0)
 	_selector_card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -543,7 +655,6 @@ func _build_menu_ui() -> void:
 	next_btn.pressed.connect(func() -> void: _change_selected_level(1))
 	sel_hbox.add_child(next_btn)
 
-	# Warning Banner (muncul saat mencoba main level terkunci)
 	_warning_banner = PanelContainer.new()
 	_warning_banner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_warning_banner.add_theme_stylebox_override("panel", _make_panel_style(Color(0.32, 0.08, 0.07, 0.96), Color("#ff7b72"), 2))
@@ -554,23 +665,27 @@ func _build_menu_ui() -> void:
 	_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_warning_banner.add_child(_warning_label)
 
-	# Tombol Utama Mulai Bermain
 	_start_btn = _make_button("[ ▶ MULAI BERMAIN (SPASI / ENTER) ]", 18)
 	_start_btn.custom_minimum_size = Vector2(520.0, 52.0)
 	_start_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_start_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.18, 0.29, 0.13, 0.96), Color("#b7d98e"), 2))
 	_start_btn.add_theme_stylebox_override("hover", _make_panel_style(Color(0.26, 0.40, 0.19, 0.99), Color("#e2f7c3"), 2))
-	_start_btn.pressed.connect(_attempt_start_selected_level)
+	_start_btn.pressed.connect(_attempt_open_wager_or_start)
 	center_vbox.add_child(_start_btn)
 
-	# --- BARIS HUB FITUR BAGIAN 3 - 5 ---
+	# --- BARIS HUB FITUR ---
 	var hub_hbox := HBoxContainer.new()
 	hub_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	hub_hbox.add_theme_constant_override("separation", 10)
 	center_vbox.add_child(hub_hbox)
 
-	var btn_casino := _make_button("🎰 TARUHAN & KASINO", 13)
-	btn_casino.pressed.connect(func() -> void: _show_upcoming_feature_toast("Taruhan & Kasino 3D", 3))
+	var btn_casino := _make_button("🎰 TARUHAN & KASINO 3D", 13)
+	btn_casino.add_theme_stylebox_override("normal", _make_panel_style(Color(0.22, 0.17, 0.06, 0.95), Color("#ffd54f"), 2))
+	btn_casino.add_theme_color_override("font_color", Color("#ffe066"))
+	btn_casino.pressed.connect(func() -> void:
+		AudioManager.play_click()
+		GameManager.go_to_casino_lounge()
+	)
 	hub_hbox.add_child(btn_casino)
 
 	var btn_gacha := _make_button("🔮 MESIN GACHA 3D", 13)
@@ -585,7 +700,6 @@ func _build_menu_ui() -> void:
 	btn_trade.pressed.connect(func() -> void: _show_upcoming_feature_toast("Tukar Skin Offline Kriptografi", 5))
 	hub_hbox.add_child(btn_trade)
 
-	# Toast Info Fitur Mendatang
 	_toast_panel = PanelContainer.new()
 	_toast_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_toast_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.11, 0.17, 0.22, 0.95), Color("#7cc7ff"), 2))
@@ -600,20 +714,137 @@ func _build_menu_ui() -> void:
 	footer_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	footer_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	footer_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	footer_panel.offset_left = -410.0
-	footer_panel.offset_right = 410.0
+	footer_panel.offset_left = -420.0
+	footer_panel.offset_right = 420.0
 	footer_panel.offset_top = -54.0
 	footer_panel.offset_bottom = -12.0
 	footer_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.07, 0.10, 0.05, 0.86), Color("#4f633e"), 1))
 	root.add_child(footer_panel)
 
 	var controls_lbl := _make_label(
-		"GERAK: WASD / PANAH / SWIPE   |   PILIH LEVEL: [◀][▶] ATAU [1-2-3]   |   [C] KAMERA 3D   |   [P] PAUSE   |   [F] FULLSCREEN   |   [M] SFX",
+		"GERAK: WASD / PANAH / SWIPE  |  PILIH LEVEL: [◀][▶] / [1-3]  |  [C] KAMERA 3D  |  [P] PAUSE  |  [F] FULLSCREEN  |  [M] SFX",
 		12,
 		Color("#9eb382")
 	)
 	controls_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	footer_panel.add_child(controls_lbl)
+
+	# --- MODAL PEMILIHAN PRE-RUN WAGER ---
+	_build_pre_run_wager_modal(root)
+
+
+func _build_pre_run_wager_modal(root: Control) -> void:
+	_wager_modal = ColorRect.new()
+	_wager_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_wager_modal.color = Color(0.03, 0.05, 0.02, 0.78)
+	_wager_modal.visible = false
+	root.add_child(_wager_modal)
+
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	card.custom_minimum_size = Vector2(700.0, 440.0)
+	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.07, 0.11, 0.05, 0.98), Color("#ffd54f"), 3))
+	_wager_modal.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 10)
+	card.add_child(vb)
+
+	var title := _make_label("🔥 PILIH MODE TARUHAN NYAWA (PRE-RUN WAGER)", 22, Color("#ffe066"))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(title)
+
+	var sub := _make_label("Taruhkan Snake Coins sebelum mulai! Capai target apel dalam 1 nyawa untuk mencairkan Payout berkali lipat.", 13, Color("#b6c99b"))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(sub)
+
+	var btn_none := _make_button("🛡️ MODE REGULER (Taruhan 0 🪙) — Tanpa Risiko, Semua Koin Apel Aman", 14)
+	btn_none.custom_minimum_size = Vector2(630.0, 40.0)
+	btn_none.pressed.connect(func() -> void: _select_wager_contract("none"))
+	vb.add_child(btn_none)
+	_contract_buttons["none"] = btn_none
+
+	var btn_bronze := _make_button("🥉 KONTRAK PERUNGGU (Taruhan 50 🪙) — Makan 8 Apel -> Menang 120 🪙 (2.4x)", 14)
+	btn_bronze.custom_minimum_size = Vector2(630.0, 40.0)
+	btn_bronze.pressed.connect(func() -> void: _select_wager_contract("bronze"))
+	vb.add_child(btn_bronze)
+	_contract_buttons["bronze"] = btn_bronze
+
+	var btn_silver := _make_button("🥈 KONTRAK PERAK (Taruhan 150 🪙) — Makan 14 Apel -> Menang 420 🪙 (2.8x)", 14)
+	btn_silver.custom_minimum_size = Vector2(630.0, 40.0)
+	btn_silver.pressed.connect(func() -> void: _select_wager_contract("silver"))
+	vb.add_child(btn_silver)
+	_contract_buttons["silver"] = btn_silver
+
+	var btn_dare := _make_button("🥇 KONTRAK DAREDEVIL / ALL-IN (Min. 300 🪙) — Makan 15-20 Apel -> Menang 3.5x Lipat!", 14)
+	btn_dare.custom_minimum_size = Vector2(630.0, 40.0)
+	btn_dare.pressed.connect(func() -> void: _select_wager_contract("daredevil"))
+	vb.add_child(btn_dare)
+	_contract_buttons["daredevil"] = btn_dare
+
+	_daredevil_slider_row = HBoxContainer.new()
+	_daredevil_slider_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_daredevil_slider_row.add_theme_constant_override("separation", 10)
+	_daredevil_slider_row.visible = false
+	vb.add_child(_daredevil_slider_row)
+
+	_daredevil_info_label = _make_label("Nominal Daredevil: 300 🪙", 13, Color("#ffd54f"))
+	_daredevil_slider_row.add_child(_daredevil_info_label)
+
+	_daredevil_slider = HSlider.new()
+	_daredevil_slider.custom_minimum_size = Vector2(180.0, 24.0)
+	_daredevil_slider.min_value = 300.0
+	_daredevil_slider.max_value = 1000.0
+	_daredevil_slider.step = 10.0
+	_daredevil_slider.value_changed.connect(func(val: float) -> void:
+		_daredevil_bet_amount = int(round(val))
+		_refresh_wager_modal_ui()
+	)
+	_daredevil_slider_row.add_child(_daredevil_slider)
+
+	var all_in_btn := _make_button("[ ALL-IN 100% ]", 12)
+	all_in_btn.pressed.connect(func() -> void:
+		var c := EconomyManager.get_coins()
+		if c >= 300:
+			AudioManager.play_click()
+			_daredevil_bet_amount = c
+			_daredevil_slider.value = float(c)
+			_refresh_wager_modal_ui()
+		else:
+			AudioManager.play_locked_buzz()
+	)
+	_daredevil_slider_row.add_child(all_in_btn)
+
+	_wager_summary_label = _make_label("", 14, Color("#a9e378"))
+	_wager_summary_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_wager_summary_label)
+
+	_wager_error_label = _make_label("", 13, Color("#ff7b72"))
+	_wager_error_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wager_error_label.visible = false
+	vb.add_child(_wager_error_label)
+
+	var bottom_btns := HBoxContainer.new()
+	bottom_btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	bottom_btns.add_theme_constant_override("separation", 14)
+	vb.add_child(bottom_btns)
+
+	_wager_launch_btn = _make_button("[ 🚀 MULAI MAIN TANPA TARUHAN (SPASI) ]", 15)
+	_wager_launch_btn.custom_minimum_size = Vector2(390.0, 44.0)
+	_wager_launch_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.18, 0.30, 0.13, 0.98), Color("#b7d98e"), 2))
+	_wager_launch_btn.pressed.connect(_confirm_wager_and_launch)
+	bottom_btns.add_child(_wager_launch_btn)
+
+	var cancel_btn := _make_button("[ BATAL (ESC) ]", 14)
+	cancel_btn.custom_minimum_size = Vector2(150.0, 44.0)
+	cancel_btn.pressed.connect(func() -> void:
+		AudioManager.play_click()
+		_wager_modal.visible = false
+	)
+	bottom_btns.add_child(cancel_btn)
 
 
 func _on_fullscreen_toggled(is_fs: bool) -> void:

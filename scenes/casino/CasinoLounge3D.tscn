@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/casino/CasinoLounge3D.gd" id="1_casino3d"]
+
+[node name="CasinoLounge3D" type="Node3D"]
+script = ExtResource("1_casino3d")
+
+[node name="LoungeCamera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.989, 0.147, 0, -0.147, 0.989, -5.2, 2.62, 6.35)
+current = true
+fov = 45.0
+
+[node name="CasinoUILayer" type="CanvasLayer" parent="."]

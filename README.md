@@ -9,7 +9,7 @@ Game **Snake 3D** bergaya klasik Nokia yang dikembangkan menggunakan **Godot Eng
 - [x] **Dokumen Perencanaan (PRD Lengkap 5 Bagian)** — Selesai
 - [x] **Bagian 1: Core 3D Snake & Diorama Arena** — Selesai & dapat dimainkan di Godot 4
 - [x] **Bagian 2: 3 Level Progresif (*Classic, Tunnels, Labyrinth*), Rintangan 3D, *Event Tikus Langka 3D*, Main Menu Diorama 3D & Audio Prosedural** — Selesai & dapat dimainkan di Godot 4
-- [ ] **Bagian 3:** Ekonomi *Snake Coins*, *Pre-Run Wager* & *3D Arcade Casino Lounge*
+- [x] **Bagian 3: Ekonomi *Snake Coins*, *Pre-Run Wager* & *3D Arcade Casino Lounge*** — Selesai & dapat dimainkan di Godot 4
 - [ ] **Bagian 4:** Mesin Kapsul Gacha 3D (*Pure RNG*), Katalog 16 Skin 3D & Podium *Skin Locker 3D*
 - [ ] **Bagian 5:** Protokol Tukar Skin Offline (`HMAC-SHA256`), Enkripsi Save Anti-Cheat & Polish Akhir
 
@@ -64,11 +64,14 @@ Proyek dipecah menjadi 1 dokumen induk dan 5 bagian modular agar pengerjaan teta
 ├── icon.svg                          # Ikon aplikasi proyek
 ├── autoload/
 │   ├── AudioManager.gd               # Synthesizer SFX/chiptune prosedural (AudioStreamWAV)
+│   ├── EconomyManager.gd             # Ekonomi Snake Coins, reward & logika kontrak taruhan
 │   ├── GameManager.gd                # Konstanta Grid 3D, konfigurasi level, skor & kontrol window
 │   └── SaveManager.gd                # Penyimpanan lokal terenkripsi & integrity hash
 ├── scenes/
 │   ├── main_menu/
 │   │   └── MainMenu3D.tscn / .gd     # Main menu diorama 3D live & pemilih level
+│   ├── casino/
+│   │   └── CasinoLounge3D.tscn / .gd # Ruang kasino arcade 3D (Slot 3D & Coin Flip 3D)
 │   └── gameplay/
 │       ├── ArenaCamera3D.gd          # 3 preset Camera3D + efek 3D Camera Shake
 │       ├── PlayArena3D.tscn / .gd    # Diorama arena 3D, lighting, dinding & apel 3D
@@ -81,10 +84,29 @@ Proyek dipecah menjadi 1 dokumen induk dan 5 bagian modular agar pengerjaan teta
 
 ---
 
-## Panduan Kolaborasi Kelompok (Melanjutkan Bagian 3–5)
+## Riwayat Versi (Git Tags)
+
+Setiap milestone proyek ditandai dengan *Git Tag* sehingga siapa pun dapat mengunduh atau berpindah ke versi tertentu kapan saja:
+
+| Tag | Deskripsi |
+| :--- | :--- |
+| `v0.1-bagian1` | Core 3D Snake & Diorama Arena |
+| `v0.2-bagian2` | 3 Level Progresif, Event Tikus Langka 3D, Main Menu 3D & Audio Prosedural |
+| `v0.3-bagian3` | Ekonomi *Snake Coins*, *Pre-Run Wager* & *3D Arcade Casino Lounge* |
+
+Untuk berpindah ke versi tertentu melalui terminal:
+```bash
+git fetch --tags
+git checkout v0.2-bagian2   # Contoh kembali ke versi Bagian 2
+git checkout main           # Kembali ke versi terbaru
+```
+
+---
+
+## Panduan Kolaborasi Kelompok (Melanjutkan Bagian 4–5)
 
 Untuk teman sekelompok yang ingin melanjutkan pengembangan fitur berikutnya secara bertahap:
 1. Selalu tarik pembaruan terbaru terlebih dahulu (`git pull origin main`).
 2. Baca dokumen [PRD_00_Master_Overview.md](PRD_00_Master_Overview.md) untuk memahami kontrak nama Autoload dan struktur save data.
-3. Kerjakan satu bagian PRD secara berurutan mulai dari **Bagian 3** hingga **Bagian 5** agar tidak terjadi bentrok struktur scene maupun script.
+3. Kerjakan satu bagian PRD secara berurutan mulai dari **Bagian 4** hingga **Bagian 5** agar tidak terjadi bentrok struktur scene maupun script.
 4. Pastikan tidak pernah menambahkan folder `.godot/` ke dalam commit (sudah otomatis dikecualikan oleh `.gitignore`).

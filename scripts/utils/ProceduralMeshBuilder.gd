@@ -458,6 +458,98 @@ static func spawn_floating_text_3d(parent: Node, world_pos: Vector3, txt: String
 	)
 
 
+static func spawn_coin_shower_3d(parent: Node, world_pos: Vector3, amount: int = 24) -> void:
+	if parent == null or not is_instance_valid(parent):
+		return
+
+	var particles := GPUParticles3D.new()
+	particles.position = world_pos
+	particles.amount = amount
+	particles.lifetime = 0.85
+	particles.one_shot = true
+	particles.explosiveness = 0.90
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var proc_mat := ParticleProcessMaterial.new()
+	proc_mat.direction = Vector3(0.0, 1.0, 0.0)
+	proc_mat.spread = 55.0
+	proc_mat.initial_velocity_min = 4.5
+	proc_mat.initial_velocity_max = 8.5
+	proc_mat.gravity = Vector3(0.0, -16.5, 0.0)
+	proc_mat.angular_velocity_min = -360.0
+	proc_mat.angular_velocity_max = 360.0
+	proc_mat.scale_min = 0.85
+	proc_mat.scale_max = 1.25
+	particles.process_material = proc_mat
+
+	var coin_cyl := CylinderMesh.new()
+	coin_cyl.top_radius = 0.16
+	coin_cyl.bottom_radius = 0.16
+	coin_cyl.height = 0.045
+	coin_cyl.radial_segments = 14
+
+	var gold_mat := StandardMaterial3D.new()
+	gold_mat.albedo_color = Color("#ffd54f")
+	gold_mat.metallic = 0.92
+	gold_mat.roughness = 0.16
+	gold_mat.emission_enabled = true
+	gold_mat.emission = Color("#e6a100")
+	gold_mat.emission_energy_multiplier = 0.75
+	coin_cyl.material = gold_mat
+	particles.draw_pass_1 = coin_cyl
+
+	parent.add_child(particles)
+	particles.emitting = true
+
+	var cleanup := parent.get_tree().create_timer(1.15)
+	cleanup.timeout.connect(func() -> void:
+		if is_instance_valid(particles):
+			particles.queue_free()
+	)
+
+
+static func spawn_fire_burn_3d(parent: Node, world_pos: Vector3, amount: int = 28) -> void:
+	if parent == null or not is_instance_valid(parent):
+		return
+
+	var particles := GPUParticles3D.new()
+	particles.position = world_pos
+	particles.amount = amount
+	particles.lifetime = 0.70
+	particles.one_shot = true
+	particles.explosiveness = 0.88
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var proc_mat := ParticleProcessMaterial.new()
+	proc_mat.direction = Vector3(0.0, 1.0, 0.0)
+	proc_mat.spread = 45.0
+	proc_mat.initial_velocity_min = 2.2
+	proc_mat.initial_velocity_max = 5.4
+	proc_mat.gravity = Vector3(0.0, 4.5, 0.0)
+	proc_mat.scale_min = 0.7
+	proc_mat.scale_max = 1.5
+	particles.process_material = proc_mat
+
+	var flame_box := BoxMesh.new()
+	flame_box.size = Vector3(0.18, 0.18, 0.18)
+	var flame_mat := StandardMaterial3D.new()
+	flame_mat.albedo_color = Color("#ff5722")
+	flame_mat.emission_enabled = true
+	flame_mat.emission = Color("#ff7043")
+	flame_mat.emission_energy_multiplier = 1.6
+	flame_box.material = flame_mat
+	particles.draw_pass_1 = flame_box
+
+	parent.add_child(particles)
+	particles.emitting = true
+
+	var cleanup := parent.get_tree().create_timer(0.95)
+	cleanup.timeout.connect(func() -> void:
+		if is_instance_valid(particles):
+			particles.queue_free()
+	)
+
+
 static func spawn_burst_particles_3d(parent: Node, world_pos: Vector3, color: Color, amount: int = 18) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return

@@ -39,13 +39,13 @@ func _ready() -> void:
 	_current_look_target = _desired_look_target
 	fov = _desired_fov
 	look_at(_current_look_target, Vector3.UP)
-	GameManager.camera_mode_changed.emit(get_current_preset_name())
+	GameManager.notify_camera_mode(get_current_preset_name())
 
 
 func cycle_preset() -> void:
 	current_preset = (current_preset + 1) % 3
 	_update_static_preset_targets()
-	GameManager.camera_mode_changed.emit(get_current_preset_name())
+	GameManager.notify_camera_mode(get_current_preset_name())
 
 
 func get_current_preset_name() -> String:

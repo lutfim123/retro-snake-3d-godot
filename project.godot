@@ -21,6 +21,7 @@ config/icon="res://icon.svg"
 SaveManager="*res://autoload/SaveManager.gd"
 GameManager="*res://autoload/GameManager.gd"
 AudioManager="*res://autoload/AudioManager.gd"
+EconomyManager="*res://autoload/EconomyManager.gd"
 
 [display]
 

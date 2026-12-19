@@ -77,7 +77,7 @@ func reset_snake(obstacles: Array[Vector2i] = [], initial_tick_delay: float = DE
 		state = SnakeState.MOVING
 	else:
 		state = SnakeState.WAITING_FOR_INPUT
-		GameManager.game_state_changed.emit("WAITING_FOR_INPUT")
+		GameManager.notify_game_state("WAITING_FOR_INPUT")
 
 	_state_before_pause = state
 	apply_skin_visuals(SaveManager.get_equipped_skin_id())
@@ -118,7 +118,7 @@ func set_level_complete_state() -> void:
 	state = SnakeState.LEVEL_COMPLETE
 	prev_segments = segments.duplicate()
 	_sync_visual_transforms(1.0, 0.0)
-	GameManager.game_state_changed.emit("LEVEL_COMPLETE")
+	GameManager.notify_game_state("LEVEL_COMPLETE")
 
 
 func set_paused_state(paused: bool) -> void:
@@ -127,10 +127,10 @@ func set_paused_state(paused: bool) -> void:
 	if paused and state != SnakeState.PAUSED:
 		_state_before_pause = state
 		state = SnakeState.PAUSED
-		GameManager.game_state_changed.emit("PAUSED")
+		GameManager.notify_game_state("PAUSED")
 	elif not paused and state == SnakeState.PAUSED:
 		state = _state_before_pause
-		GameManager.game_state_changed.emit("MOVING" if state == SnakeState.MOVING else "WAITING_FOR_INPUT")
+		GameManager.notify_game_state("MOVING" if state == SnakeState.MOVING else "WAITING_FOR_INPUT")
 
 
 func is_dead() -> bool:
@@ -188,7 +188,7 @@ func _enqueue_direction(wanted_dir: Vector2i) -> void:
 		state = SnakeState.MOVING
 		tick_accumulator = 0.0
 		started_moving.emit()
-		GameManager.game_state_changed.emit("MOVING")
+		GameManager.notify_game_state("MOVING")
 		_execute_tick()
 		return
 
@@ -339,7 +339,7 @@ func _trigger_crash(reason: String, crash_cell: Vector2i) -> void:
 	prev_segments = segments.duplicate()
 	_sync_visual_transforms(1.0, 0.0)
 	if not is_ai_demo:
-		GameManager.game_state_changed.emit("DEAD")
+		GameManager.notify_game_state("DEAD")
 	crashed.emit(reason, crash_cell)
 
 

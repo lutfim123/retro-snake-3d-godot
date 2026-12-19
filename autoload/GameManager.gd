@@ -12,6 +12,7 @@ signal rare_mouse_caught(level: int)
 
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/main_menu/MainMenu3D.tscn"
 const PLAY_ARENA_SCENE_PATH: String = "res://scenes/gameplay/PlayArena3D.tscn"
+const CASINO_LOUNGE_SCENE_PATH: String = "res://scenes/casino/CasinoLounge3D.tscn"
 
 # Dimensi Arena Grid 3D (Sumbu X = Kolom 0..29, Sumbu Z = Baris 0..19)
 const GRID_COLS: int = 30
@@ -207,6 +208,10 @@ func go_to_main_menu(select_level: int = -1) -> void:
 	get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
 
 
+func go_to_casino_lounge() -> void:
+	get_tree().change_scene_to_file(CASINO_LOUNGE_SCENE_PATH)
+
+
 ## Mengonversi petak Grid (X, Z) menjadi posisi dunia 3D dengan pusat arena tepat di (0, y_pos, 0).
 func grid_to_world(cell: Vector2i, y_pos: float = 0.5) -> Vector3:
 	var world_x := (float(cell.x) - (float(GRID_COLS) * 0.5) + 0.5) * CELL_SIZE
@@ -242,6 +247,18 @@ func add_score(points: int) -> void:
 	if SaveManager.update_high_score(current_score, current_level):
 		is_new_high_score_in_run = true
 	score_changed.emit(current_score, SaveManager.get_high_score())
+
+
+func notify_game_state(new_state: String) -> void:
+	game_state_changed.emit(new_state)
+
+
+func notify_camera_mode(mode_name: String) -> void:
+	camera_mode_changed.emit(mode_name)
+
+
+func notify_rare_mouse_caught(level: int) -> void:
+	rare_mouse_caught.emit(level)
 
 
 func is_fullscreen() -> bool:

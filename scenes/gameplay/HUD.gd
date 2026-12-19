@@ -2,10 +2,11 @@ class_name PlayHUD
 extends CanvasLayer
 ## HUD.gd
 ## Overlay UI Gameplay Retro-Arcade Nokia 3D lengkap dengan:
-## - Baris 1: Skor, High Score, Indikator Level, Kamera 3D, Pause, Fullscreen, SFX
+## - Baris 1: Skor, High Score, Level, Saldo Snake Coins + Popup +Koin, Kamera 3D, Pause, Fullscreen, SFX
 ## - Baris 2: Target EXP Progress Bar dinamis + Indikator Hitung Mundur Tikus Langka
+## - Baris 3 (Kondisional): Banner Kontrak Taruhan Pre-Run Wager Aktif
 ## - Virtual D-Pad opsional & deteksi Swipe layar sentuh
-## - Modal Level Complete, Pause Menu, dan Game Over lengkap.
+## - Modal Level Complete, Pause Menu, dan Game Over dengan Rincian Koin & Stempel Hasil Taruhan.
 
 signal restart_requested
 signal pause_toggle_requested
@@ -18,6 +19,8 @@ signal direction_injected(dir_vec: Vector2i)
 var _score_label: Label
 var _high_score_label: Label
 var _level_badge_label: Label
+var _coins_label: Label
+var _coin_popup_label: Label
 var _cam_btn: Button
 var _pause_btn: Button
 var _fs_btn: Button
@@ -30,6 +33,9 @@ var _mouse_alert_panel: PanelContainer
 var _mouse_alert_label: Label
 var _is_endless_level: bool = false
 
+var _wager_banner_panel: PanelContainer
+var _wager_banner_label: Label
+
 var _waiting_panel: PanelContainer
 var _waiting_label: Label
 
@@ -41,6 +47,7 @@ var _level_complete_overlay: Control
 var _lc_title_label: Label
 var _lc_unlock_label: Label
 var _lc_score_label: Label
+var _lc_coin_bonus_label: Label
 var _lc_next_btn: Button
 
 var _gameover_overlay: Control
@@ -48,10 +55,14 @@ var _gameover_reason_label: Label
 var _gameover_level_label: Label
 var _gameover_score_label: Label
 var _gameover_high_label: Label
+var _gameover_coins_label: Label
+var _gameover_wager_panel: PanelContainer
+var _gameover_wager_label: Label
 var _gameover_new_badge: Label
 
 var _pulse_clock: float = 0.0
 var _exp_tween: Tween = null
+var _coin_popup_tween: Tween = null
 var _touch_active: bool = false
 var _touch_start_pos: Vector2 = Vector2.ZERO
 
@@ -60,6 +71,7 @@ func _ready() -> void:
 	_build_hud_interface()
 	_connect_global_signals()
 	_refresh_top_bar()
+	update_wager_banner(EconomyManager.active_wager)
 
 
 func _input(event: InputEvent) -> void:
@@ -103,6 +115,46 @@ func _process(delta: float) -> void:
 		_gameover_new_badge.scale = Vector2(s, s)
 
 
+func flash_coin_gain(gain: int) -> void:
+	if _coin_popup_label == null or gain <= 0:
+		return
+	_coin_popup_label.text = "+%d 🪙" % gain
+	_coin_popup_label.visible = true
+	_coin_popup_label.modulate.a = 1.0
+
+	if _coin_popup_tween != null and _coin_popup_tween.is_valid():
+		_coin_popup_tween.kill()
+	_coin_popup_tween = create_tween()
+	_coin_popup_tween.tween_interval(0.65)
+	_coin_popup_tween.tween_property(_coin_popup_label, "modulate:a", 0.0, 0.35)
+	_coin_popup_tween.tween_callback(func() -> void: _coin_popup_label.visible = false)
+
+
+func update_wager_banner(wager: Dictionary) -> void:
+	if _wager_banner_panel == null:
+		return
+	var is_active := bool(wager.get("active", false))
+	if not is_active:
+		_wager_banner_panel.visible = false
+		return
+
+	_wager_banner_panel.visible = true
+	var status := str(wager.get("status", "IN_PROGRESS"))
+	var bet := int(wager.get("bet_amount", 0))
+	var cur := int(wager.get("current_apples", 0))
+	var tgt := int(wager.get("target_apples", 1))
+	var payout := int(wager.get("payout", 0))
+
+	if status == "WON":
+		_wager_banner_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.10, 0.24, 0.11, 0.94), Color("#ffd54f"), 2))
+		_wager_banner_label.text = "✅ TARUHAN MENANG & AMAN! +%d 🪙 TELAH MASUK KE DOMPET!" % payout
+		_wager_banner_label.add_theme_color_override("font_color", Color("#ffe066"))
+	else:
+		_wager_banner_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.24, 0.11, 0.06, 0.93), Color("#ff9f43"), 2))
+		_wager_banner_label.text = "🔥 TARUHAN AKTIF: %d 🪙  |  TARGET APEL: %d / %d  ->  PAYOUT: %d 🪙" % [bet, cur, tgt, payout]
+		_wager_banner_label.add_theme_color_override("font_color", Color("#ffd8a8"))
+
+
 func configure_level_header(level_num: int, level_name: String, cur_exp: int, tgt_exp: int) -> void:
 	if _level_badge_label != null:
 		_level_badge_label.text = "LV%d [%s]" % [level_num, level_name]
@@ -129,7 +181,6 @@ func update_exp_progress(cur_exp: int, tgt_exp: int, instant: bool = false) -> v
 	var clamped_exp := clampi(cur_exp, 0, tgt_exp)
 	var pct := int(round((float(clamped_exp) / float(tgt_exp)) * 100.0))
 
-	# Buat bar kotak ASCII retro ala storyboard referensi (maks 10 kotak)
 	var blocks_total := mini(tgt_exp, 10)
 	var blocks_filled := int(round((float(clamped_exp) / float(tgt_exp)) * float(blocks_total)))
 	var bar_str := ""
@@ -171,13 +222,15 @@ func set_paused_overlay(is_paused: bool) -> void:
 		_pause_btn.text = "[P] RESUME" if is_paused else "[P] PAUSE"
 
 
-func show_level_complete(cleared_lv: int, cleared_name: String, next_lv: int, next_name: String, cumulative_score: int) -> void:
+func show_level_complete(cleared_lv: int, cleared_name: String, next_lv: int, next_name: String, cumulative_score: int, clear_coin_bonus: int = 0) -> void:
 	if _level_complete_overlay == null:
 		return
 	set_waiting_for_input(false)
 	_lc_title_label.text = "★ LEVEL %d [%s] SELESAI! ★" % [cleared_lv, cleared_name]
 	_lc_unlock_label.text = "🔓 LEVEL %d: %s TELAH TERBUKA!" % [next_lv, next_name]
 	_lc_score_label.text = "SKOR KUMULATIF SAAT INI : %04d" % cumulative_score
+	_lc_coin_bonus_label.visible = clear_coin_bonus > 0
+	_lc_coin_bonus_label.text = "🪙 BONUS LULUS LEVEL : +%d SNAKE COINS! (SALDO: %d 🪙)" % [clear_coin_bonus, EconomyManager.get_coins()]
 	_lc_next_btn.text = "[ ▶ LANJUT KE LEVEL %d: %s (SPASI) ]" % [next_lv, next_name]
 	_level_complete_overlay.visible = true
 
@@ -187,7 +240,16 @@ func hide_level_complete() -> void:
 		_level_complete_overlay.visible = false
 
 
-func show_game_over(reason: String, level_reached: int, level_name: String, final_score: int, high_score: int, is_new_high: bool) -> void:
+func show_game_over(
+	reason: String,
+	level_reached: int,
+	level_name: String,
+	final_score: int,
+	high_score: int,
+	is_new_high: bool,
+	session_coins: int = 0,
+	wager_report: Dictionary = {}
+) -> void:
 	if _gameover_overlay == null:
 		return
 
@@ -202,8 +264,30 @@ func show_game_over(reason: String, level_reached: int, level_name: String, fina
 
 	_gameover_reason_label.text = reason_msg
 	_gameover_level_label.text = "LEVEL : %d (%s)" % [level_reached, level_name]
-	_gameover_score_label.text = "SCORE : %04d" % final_score
-	_gameover_high_label.text = "HIGH  : %04d" % high_score
+	_gameover_score_label.text = "SCORE : %04d   |   HIGH : %04d" % [final_score, high_score]
+
+	var high_bonus_note := (" (Termasuk +%d 🪙 Rekor Baru!)" % EconomyManager.NEW_HIGH_SCORE_BONUS_COINS) if (is_new_high and final_score > 0) else ""
+	_gameover_coins_label.text = "🪙 KOIN SESI INI : +%d 🪙%s   •   SALDO DOMPET : %d 🪙" % [session_coins, high_bonus_note, EconomyManager.get_coins()]
+
+	if bool(wager_report.get("active", false)):
+		_gameover_wager_panel.visible = true
+		var st := str(wager_report.get("status", "LOST"))
+		var bet := int(wager_report.get("bet_amount", 0))
+		var cur := int(wager_report.get("current_apples", 0))
+		var tgt := int(wager_report.get("target_apples", 0))
+		var pay := int(wager_report.get("payout", 0))
+		if st == "WON":
+			_gameover_wager_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.10, 0.23, 0.11, 0.95), Color("#ffd54f"), 2))
+			_gameover_wager_label.text = "✅ KONTRAK TARUHAN SUKSES! (+%d 🪙 TELAH DICAIRKAN)" % pay
+			_gameover_wager_label.add_theme_color_override("font_color", Color("#ffe066"))
+		else:
+			var remain := maxi(1, tgt - cur)
+			_gameover_wager_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.28, 0.08, 0.08, 0.95), Color("#ff6b6b"), 2))
+			_gameover_wager_label.text = "❌ TARUHAN GAGAL (-%d 🪙 HANGUS!) — Kurang %d apel lagi!" % [bet, remain]
+			_gameover_wager_label.add_theme_color_override("font_color", Color("#ffc9c9"))
+	else:
+		_gameover_wager_panel.visible = false
+
 	_gameover_new_badge.visible = is_new_high and final_score > 0
 	_gameover_overlay.visible = true
 
@@ -225,10 +309,13 @@ func _connect_global_signals() -> void:
 	GameManager.camera_mode_changed.connect(_on_camera_mode_changed)
 	GameManager.fullscreen_toggled.connect(_on_fullscreen_toggled)
 	GameManager.mute_toggled.connect(_on_mute_toggled)
+	EconomyManager.coins_changed.connect(_on_coins_changed)
+	EconomyManager.wager_updated.connect(update_wager_banner)
 
 
 func _refresh_top_bar() -> void:
 	_on_score_changed(GameManager.current_score, SaveManager.get_high_score())
+	_on_coins_changed(EconomyManager.get_coins(), 0)
 	_on_fullscreen_toggled(GameManager.is_fullscreen())
 	_on_mute_toggled(GameManager.is_muted())
 
@@ -238,6 +325,11 @@ func _on_score_changed(new_score: int, high_score: int) -> void:
 		_score_label.text = "SCORE: %04d" % new_score
 	if _high_score_label != null:
 		_high_score_label.text = "HIGH: %04d" % high_score
+
+
+func _on_coins_changed(new_balance: int, _delta: int) -> void:
+	if _coins_label != null:
+		_coins_label.text = "🪙 %d" % new_balance
 
 
 func _on_camera_mode_changed(mode_name: String) -> void:
@@ -263,16 +355,20 @@ func _build_hud_interface() -> void:
 	add_child(root)
 
 	# ==========================================
-	# 1. TOP PANEL 2 BARIS (SKOR & TARGET EXP BAR)
+	# 1. TOP PANEL 2 BARIS + WAGER BANNER
 	# ==========================================
+	var top_stack := VBoxContainer.new()
+	top_stack.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_stack.offset_left = 14.0
+	top_stack.offset_top = 10.0
+	top_stack.offset_right = -14.0
+	top_stack.add_theme_constant_override("separation", 6)
+	top_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(top_stack)
+
 	var top_panel := PanelContainer.new()
-	top_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_panel.offset_left = 14.0
-	top_panel.offset_top = 10.0
-	top_panel.offset_right = -14.0
-	top_panel.offset_bottom = 92.0
 	top_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.12, 0.06, 0.90), Color("#9eb382"), 2))
-	root.add_child(top_panel)
+	top_stack.add_child(top_panel)
 
 	var top_vbox := VBoxContainer.new()
 	top_vbox.add_theme_constant_override("separation", 6)
@@ -280,21 +376,30 @@ func _build_hud_interface() -> void:
 
 	# --- BARIS 1 ---
 	var row1 := HBoxContainer.new()
-	row1.add_theme_constant_override("separation", 14)
+	row1.add_theme_constant_override("separation", 12)
 	top_vbox.add_child(row1)
 
-	_score_label = _make_label("SCORE: 0000", 19, Color("#d4e6b5"))
+	_score_label = _make_label("SCORE: 0000", 18, Color("#d4e6b5"))
 	row1.add_child(_score_label)
 
-	row1.add_child(_make_label("|", 17, Color("#4e633d")))
+	row1.add_child(_make_label("|", 16, Color("#4e633d")))
 
-	_high_score_label = _make_label("HIGH: 0000", 19, Color("#9eb382"))
+	_high_score_label = _make_label("HIGH: 0000", 18, Color("#9eb382"))
 	row1.add_child(_high_score_label)
 
-	row1.add_child(_make_label("|", 17, Color("#4e633d")))
+	row1.add_child(_make_label("|", 16, Color("#4e633d")))
 
-	_level_badge_label = _make_label("LV1 [CLASSIC]", 18, Color("#ffd56b"))
+	_level_badge_label = _make_label("LV1 [CLASSIC]", 17, Color("#a9e378"))
 	row1.add_child(_level_badge_label)
+
+	row1.add_child(_make_label("|", 16, Color("#4e633d")))
+
+	_coins_label = _make_label("🪙 100", 18, Color("#ffd54f"))
+	row1.add_child(_coins_label)
+
+	_coin_popup_label = _make_label("+5 🪙", 15, Color("#ffe082"))
+	_coin_popup_label.visible = false
+	row1.add_child(_coin_popup_label)
 
 	var spacer1 := Control.new()
 	spacer1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -365,6 +470,23 @@ func _build_hud_interface() -> void:
 	_mouse_alert_label = _make_label("🐭 TIKUS LANGKA: 8.0s!", 14, Color("#ffe066"))
 	_mouse_alert_panel.add_child(_mouse_alert_label)
 
+	# --- BARIS 3 (KONDISIONAL): BANNER KONTRAK TARUHAN PRE-RUN WAGER ---
+	_wager_banner_panel = PanelContainer.new()
+	_wager_banner_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_wager_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var wb_style := _make_panel_style(Color(0.24, 0.11, 0.06, 0.93), Color("#ff9f43"), 2)
+	wb_style.content_margin_top = 4.0
+	wb_style.content_margin_bottom = 4.0
+	wb_style.content_margin_left = 16.0
+	wb_style.content_margin_right = 16.0
+	_wager_banner_panel.add_theme_stylebox_override("panel", wb_style)
+	_wager_banner_panel.visible = false
+	top_stack.add_child(_wager_banner_panel)
+
+	_wager_banner_label = _make_label("", 14, Color("#ffd8a8"))
+	_wager_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wager_banner_panel.add_child(_wager_banner_label)
+
 	# ==========================================
 	# 2. PROMPT WAITING FOR INPUT
 	# ==========================================
@@ -434,13 +556,13 @@ func _build_hud_interface() -> void:
 	lc_card.set_anchors_preset(Control.PRESET_CENTER)
 	lc_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	lc_card.grow_vertical = Control.GROW_DIRECTION_BOTH
-	lc_card.custom_minimum_size = Vector2(540.0, 330.0)
+	lc_card.custom_minimum_size = Vector2(560.0, 355.0)
 	lc_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.13, 0.06, 0.97), Color("#ffd54f"), 3))
 	_level_complete_overlay.add_child(lc_card)
 
 	var lc_vbox := VBoxContainer.new()
 	lc_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	lc_vbox.add_theme_constant_override("separation", 14)
+	lc_vbox.add_theme_constant_override("separation", 12)
 	lc_card.add_child(lc_vbox)
 
 	_lc_title_label = _make_label("★ LEVEL 1 [CLASSIC] SELESAI! ★", 26, Color("#ffe066"))
@@ -455,22 +577,26 @@ func _build_hud_interface() -> void:
 	_lc_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lc_vbox.add_child(_lc_score_label)
 
+	_lc_coin_bonus_label = _make_label("🪙 BONUS LULUS LEVEL : +50 SNAKE COINS!", 16, Color("#ffd54f"))
+	_lc_coin_bonus_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lc_vbox.add_child(_lc_coin_bonus_label)
+
 	var lc_hint := _make_label("Ular akan di-reset ke ukuran awal (3 segmen) & diam menunggu input Anda.", 13, Color("#9eb382"))
 	lc_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lc_vbox.add_child(lc_hint)
 
 	_lc_next_btn = _make_action_button("[ ▶ LANJUT KE LEVEL BERIKUTNYA (SPASI) ]")
-	_lc_next_btn.custom_minimum_size = Vector2(420.0, 44.0)
+	_lc_next_btn.custom_minimum_size = Vector2(430.0, 44.0)
 	_lc_next_btn.pressed.connect(func() -> void: next_level_requested.emit())
 	lc_vbox.add_child(_lc_next_btn)
 
 	var lc_menu_btn := _make_action_button("[ 📋 LIHAT MENU LEVEL (ESC) ]")
-	lc_menu_btn.custom_minimum_size = Vector2(420.0, 42.0)
+	lc_menu_btn.custom_minimum_size = Vector2(430.0, 40.0)
 	lc_menu_btn.pressed.connect(func() -> void: level_menu_requested.emit())
 	lc_vbox.add_child(lc_menu_btn)
 
 	# ==========================================
-	# 6. GAME OVER OVERLAY LENGKAP
+	# 6. GAME OVER OVERLAY LENGKAP + LAPORAN KOIN & WAGER
 	# ==========================================
 	_gameover_overlay = _build_modal_backdrop(root)
 	_gameover_overlay.visible = false
@@ -479,7 +605,7 @@ func _build_hud_interface() -> void:
 	go_card.set_anchors_preset(Control.PRESET_CENTER)
 	go_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	go_card.grow_vertical = Control.GROW_DIRECTION_BOTH
-	go_card.custom_minimum_size = Vector2(510.0, 370.0)
+	go_card.custom_minimum_size = Vector2(560.0, 410.0)
 	go_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.11, 0.06, 0.96), Color("#d94c3d"), 3))
 	_gameover_overlay.add_child(go_card)
 
@@ -492,40 +618,49 @@ func _build_hud_interface() -> void:
 	go_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	go_vbox.add_child(go_title)
 
-	_gameover_reason_label = _make_label("MENABRAK DINDING ARENA!", 16, Color("#f2b8ad"))
+	_gameover_reason_label = _make_label("MENABRAK DINDING ARENA!", 15, Color("#f2b8ad"))
 	_gameover_reason_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	go_vbox.add_child(_gameover_reason_label)
 
 	var sep_bar := ColorRect.new()
-	sep_bar.custom_minimum_size = Vector2(380.0, 2.0)
+	sep_bar.custom_minimum_size = Vector2(420.0, 2.0)
 	sep_bar.color = Color("#3b4f2d")
 	go_vbox.add_child(sep_bar)
 
-	_gameover_level_label = _make_label("LEVEL : 1 (CLASSIC)", 17, Color("#ffd56b"))
+	_gameover_level_label = _make_label("LEVEL : 1 (CLASSIC)", 16, Color("#a9e378"))
 	_gameover_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	go_vbox.add_child(_gameover_level_label)
 
-	_gameover_score_label = _make_label("SCORE : 0000", 22, Color("#d4e6b5"))
+	_gameover_score_label = _make_label("SCORE : 0000   |   HIGH : 0000", 20, Color("#d4e6b5"))
 	_gameover_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	go_vbox.add_child(_gameover_score_label)
 
-	_gameover_high_label = _make_label("HIGH  : 0000", 18, Color("#9eb382"))
-	_gameover_high_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	go_vbox.add_child(_gameover_high_label)
+	_gameover_coins_label = _make_label("🪙 KOIN SESI INI : +0 🪙   •   SALDO DOMPET : 100 🪙", 15, Color("#ffd54f"))
+	_gameover_coins_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	go_vbox.add_child(_gameover_coins_label)
 
-	_gameover_new_badge = _make_label("★ REKOR SKOR TERTINGGI BARU! ★", 17, Color("#ffd15c"))
+	_gameover_wager_panel = PanelContainer.new()
+	_gameover_wager_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_gameover_wager_panel.visible = false
+	go_vbox.add_child(_gameover_wager_panel)
+
+	_gameover_wager_label = _make_label("", 14, Color("#ffc9c9"))
+	_gameover_wager_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gameover_wager_panel.add_child(_gameover_wager_label)
+
+	_gameover_new_badge = _make_label("★ REKOR SKOR TERTINGGI BARU! (+75 🪙) ★", 16, Color("#ffd15c"))
 	_gameover_new_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_gameover_new_badge.pivot_offset = Vector2(210.0, 12.0)
+	_gameover_new_badge.pivot_offset = Vector2(220.0, 12.0)
 	_gameover_new_badge.visible = false
 	go_vbox.add_child(_gameover_new_badge)
 
-	var retry_btn := _make_action_button("[ ↻ MAIN LAGI (SPASI) ]")
-	retry_btn.custom_minimum_size = Vector2(340.0, 42.0)
+	var retry_btn := _make_action_button("[ ↻ MAIN LAGI — MODE REGULER (SPASI) ]")
+	retry_btn.custom_minimum_size = Vector2(370.0, 42.0)
 	retry_btn.pressed.connect(func() -> void: restart_requested.emit())
 	go_vbox.add_child(retry_btn)
 
-	var go_menu_btn := _make_action_button("[ 🏠 MENU UTAMA (ESC) ]")
-	go_menu_btn.custom_minimum_size = Vector2(340.0, 40.0)
+	var go_menu_btn := _make_action_button("[ 🏠 MENU UTAMA / PASANG TARUHAN BARU (ESC) ]")
+	go_menu_btn.custom_minimum_size = Vector2(370.0, 40.0)
 	go_menu_btn.pressed.connect(func() -> void: main_menu_requested.emit())
 	go_vbox.add_child(go_menu_btn)
 
