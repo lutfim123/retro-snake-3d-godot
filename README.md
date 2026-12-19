@@ -8,7 +8,7 @@ Game **Snake 3D** bergaya klasik Nokia yang dikembangkan menggunakan **Godot Eng
 
 - [x] **Dokumen Perencanaan (PRD Lengkap 5 Bagian)** — Selesai
 - [x] **Bagian 1: Core 3D Snake & Diorama Arena** — Selesai & dapat dimainkan di Godot 4
-- [ ] **Bagian 2:** 3 Level Progresif (*Classic, Tunnels, Labyrinth*), Rintangan 3D, *Event Tikus Langka 3D*, Main Menu Diorama 3D & Audio Prosedural
+- [x] **Bagian 2: 3 Level Progresif (*Classic, Tunnels, Labyrinth*), Rintangan 3D, *Event Tikus Langka 3D*, Main Menu Diorama 3D & Audio Prosedural** — Selesai & dapat dimainkan di Godot 4
 - [ ] **Bagian 3:** Ekonomi *Snake Coins*, *Pre-Run Wager* & *3D Arcade Casino Lounge*
 - [ ] **Bagian 4:** Mesin Kapsul Gacha 3D (*Pure RNG*), Katalog 16 Skin 3D & Podium *Skin Locker 3D*
 - [ ] **Bagian 5:** Protokol Tukar Skin Offline (`HMAC-SHA256`), Enkripsi Save Anti-Cheat & Polish Akhir
@@ -39,11 +39,11 @@ Proyek dipecah menjadi 1 dokumen induk dan 5 bagian modular agar pengerjaan teta
    cd retro-snake-3d-godot
    ```
 3. Buka **Godot Project Manager** -> klik **Import** -> arahkan ke file `project.godot`.
-4. Tekan **`F5`** (atau tombol **Play**) untuk menjalankan scene utama saat ini (`PlayArena3D.tscn`).
+4. Tekan **`F5`** (atau tombol **Play**) untuk menjalankan scene utama saat ini (`MainMenu3D.tscn`).
 
 ---
 
-## Kontrol Permainan (Bagian 1)
+## Kontrol Permainan
 
 | Tombol | Aksi |
 | :--- | :--- |
@@ -63,9 +63,12 @@ Proyek dipecah menjadi 1 dokumen induk dan 5 bagian modular agar pengerjaan teta
 ├── project.godot                     # Konfigurasi Godot 4, InputMap & Autoload
 ├── icon.svg                          # Ikon aplikasi proyek
 ├── autoload/
-│   ├── GameManager.gd                # Konstanta Grid 3D, skor, input & kontrol window
+│   ├── AudioManager.gd               # Synthesizer SFX/chiptune prosedural (AudioStreamWAV)
+│   ├── GameManager.gd                # Konstanta Grid 3D, konfigurasi level, skor & kontrol window
 │   └── SaveManager.gd                # Penyimpanan lokal terenkripsi & integrity hash
 ├── scenes/
+│   ├── main_menu/
+│   │   └── MainMenu3D.tscn / .gd     # Main menu diorama 3D live & pemilih level
 │   └── gameplay/
 │       ├── ArenaCamera3D.gd          # 3 preset Camera3D + efek 3D Camera Shake
 │       ├── PlayArena3D.tscn / .gd    # Diorama arena 3D, lighting, dinding & apel 3D
@@ -78,10 +81,10 @@ Proyek dipecah menjadi 1 dokumen induk dan 5 bagian modular agar pengerjaan teta
 
 ---
 
-## Panduan Kolaborasi Kelompok (Melanjutkan Bagian 2–5)
+## Panduan Kolaborasi Kelompok (Melanjutkan Bagian 3–5)
 
 Untuk teman sekelompok yang ingin melanjutkan pengembangan fitur berikutnya secara bertahap:
 1. Selalu tarik pembaruan terbaru terlebih dahulu (`git pull origin main`).
 2. Baca dokumen [PRD_00_Master_Overview.md](PRD_00_Master_Overview.md) untuk memahami kontrak nama Autoload dan struktur save data.
-3. Kerjakan satu bagian PRD secara berurutan mulai dari **Bagian 2** hingga **Bagian 5** agar tidak terjadi bentrok struktur scene maupun script.
+3. Kerjakan satu bagian PRD secara berurutan mulai dari **Bagian 3** hingga **Bagian 5** agar tidak terjadi bentrok struktur scene maupun script.
 4. Pastikan tidak pernah menambahkan folder `.godot/` ke dalam commit (sudah otomatis dikecualikan oleh `.gitignore`).

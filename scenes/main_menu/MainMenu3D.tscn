@@ -1,0 +1,17 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/main_menu/MainMenu3D.gd" id="1_menu3d"]
+[ext_resource type="PackedScene" path="res://scenes/gameplay/Snake3D.tscn" id="2_demosnake"]
+
+[node name="MainMenu3D" type="Node3D"]
+script = ExtResource("1_menu3d")
+
+[node name="OrbitCamera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.788, 0.615, 0, -0.615, 0.788, 0, 18.8, 24.5)
+current = true
+fov = 45.0
+
+[node name="DemoSnake3D" parent="." instance=ExtResource("2_demosnake")]
+is_ai_demo = true
+
+[node name="MenuUILayer" type="CanvasLayer" parent="."]

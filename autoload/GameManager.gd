@@ -1,6 +1,7 @@
 extends Node
 ## GameManager.gd
-## Autoload singleton pengelola konstanta ruang Grid 3D, pemetaan input, skor & kontrol window global.
+## Autoload singleton pengelola konstanta ruang Grid 3D, konfigurasi 3 Level & Rintangan 3D,
+## pemetaan input, skor kumulatif, navigasi scene, serta kontrol window global.
 
 signal score_changed(new_score: int, high_score: int)
 signal game_state_changed(new_state: String)
@@ -9,10 +10,20 @@ signal mute_toggled(is_muted: bool)
 signal fullscreen_toggled(is_fullscreen: bool)
 signal rare_mouse_caught(level: int)
 
-# Dimensi Arena Grid 3D (Sumbu X = Kolom, Sumbu Z = Baris)
+const MAIN_MENU_SCENE_PATH: String = "res://scenes/main_menu/MainMenu3D.tscn"
+const PLAY_ARENA_SCENE_PATH: String = "res://scenes/gameplay/PlayArena3D.tscn"
+
+# Dimensi Arena Grid 3D (Sumbu X = Kolom 0..29, Sumbu Z = Baris 0..19)
 const GRID_COLS: int = 30
 const GRID_ROWS: int = 20
 const CELL_SIZE: float = 1.0
+
+# Posisi awal ular yang dijamin bebas rintangan di Level 1, 2, maupun 3
+const SAFE_SPAWN_SEGMENTS: Array[Vector2i] = [
+	Vector2i(10, 2),
+	Vector2i(9, 2),
+	Vector2i(8, 2)
+]
 
 # Vektor Arah Diskrit pada Bidang Grid (X, Z)
 const DIR_UP := Vector2i(0, -1)
@@ -20,7 +31,12 @@ const DIR_DOWN := Vector2i(0, 1)
 const DIR_LEFT := Vector2i(-1, 0)
 const DIR_RIGHT := Vector2i(1, 0)
 
+# Hadiah Event Tikus Langka
+const RARE_MOUSE_BONUS_POINTS: int = 50
+const RARE_MOUSE_BONUS_EXP: int = 2
+
 var current_level: int = 1
+var menu_preselect_level: int = 1
 var current_score: int = 0
 var is_new_high_score_in_run: bool = false
 
@@ -58,7 +74,7 @@ func _ensure_input_actions() -> void:
 		for key_code in bindings[action_name]:
 			if not existing_keys.has(key_code):
 				var new_ev := InputEventKey.new()
-				new_ev.keycode = key_code as Key
+				new_ev.keycode = int(key_code) as Key
 				InputMap.action_add_event(action_name, new_ev)
 
 
@@ -81,6 +97,114 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("toggle_mute"):
 		toggle_mute()
 		get_viewport().set_input_as_handled()
+
+
+## Mengambil definisi konfigurasi Level 1 (CLASSIC), Level 2 (TUNNELS), atau Level 3 (LABYRINTH).
+func get_level_config(level_num: int) -> Dictionary:
+	var lv := clampi(level_num, 1, 3)
+	match lv:
+		1:
+			return {
+				"level": 1,
+				"name": "CLASSIC",
+				"subtitle": "Arena Terbuka Tanpa Rintangan",
+				"speed_label": "NORMAL (150ms)",
+				"base_tick_delay": 0.150,
+				"min_tick_delay": 0.090,
+				"speed_step": 0.003,
+				"apple_points": 10,
+				"target_exp": 8
+			}
+		2:
+			return {
+				"level": 2,
+				"name": "TUNNELS",
+				"subtitle": "4 Dinding Pembagi Lorong Sempit 3D",
+				"speed_label": "CEPAT (115ms)",
+				"base_tick_delay": 0.115,
+				"min_tick_delay": 0.070,
+				"speed_step": 0.003,
+				"apple_points": 20,
+				"target_exp": 10
+			}
+		3:
+			return {
+				"level": 3,
+				"name": "LABYRINTH",
+				"subtitle": "4 Siku Labirin 3D + Monolit Pusat",
+				"speed_label": "EXPERT (85ms)",
+				"base_tick_delay": 0.085,
+				"min_tick_delay": 0.055,
+				"speed_step": 0.0025,
+				"apple_points": 30,
+				"target_exp": 0 # 0 = Endless Master Mode
+			}
+	return {}
+
+
+## Menghasilkan daftar koordinat petak rintangan 3D berdasarkan nomor level.
+func get_level_obstacles(level_num: int) -> Array[Vector2i]:
+	var obs: Array[Vector2i] = []
+	var lv := clampi(level_num, 1, 3)
+
+	if lv == 2:
+		# Level 2 TUNNELS: Baris Z = 6 dan Z = 13, masing-masing X = 5..11 dan X = 18..24
+		for z_row in [6, 13]:
+			for x_left in range(5, 12):
+				obs.append(Vector2i(x_left, z_row))
+			for x_right in range(18, 25):
+				obs.append(Vector2i(x_right, z_row))
+
+	elif lv == 3:
+		# Level 3 LABYRINTH: 4 Siku L-Shape simetris + Monolit Pusat 2x2 (14..15, 9..10)
+		# Kiri-Atas
+		for x in range(5, 11):
+			obs.append(Vector2i(x, 4))
+		for z in range(5, 9):
+			obs.append(Vector2i(5, z))
+
+		# Kanan-Atas
+		for x in range(19, 25):
+			obs.append(Vector2i(x, 4))
+		for z in range(5, 9):
+			obs.append(Vector2i(24, z))
+
+		# Kiri-Bawah
+		for x in range(5, 11):
+			obs.append(Vector2i(x, 15))
+		for z in range(11, 15):
+			obs.append(Vector2i(5, z))
+
+		# Kanan-Bawah
+		for x in range(19, 25):
+			obs.append(Vector2i(x, 15))
+		for z in range(11, 15):
+			obs.append(Vector2i(24, z))
+
+		# Monolit Pusat 2x2
+		for cx in [14, 15]:
+			for cz in [9, 10]:
+				obs.append(Vector2i(cx, cz))
+
+	return obs
+
+
+func is_center_monolith_cell(level_num: int, cell: Vector2i) -> bool:
+	return level_num == 3 and (cell.x == 14 or cell.x == 15) and (cell.y == 9 or cell.y == 10)
+
+
+func start_game_at_level(level_num: int) -> void:
+	current_level = clampi(level_num, 1, SaveManager.get_unlocked_level())
+	reset_run_score()
+	get_tree().change_scene_to_file(PLAY_ARENA_SCENE_PATH)
+
+
+func go_to_main_menu(select_level: int = -1) -> void:
+	if select_level >= 1:
+		menu_preselect_level = clampi(select_level, 1, SaveManager.get_unlocked_level())
+	else:
+		menu_preselect_level = clampi(current_level, 1, SaveManager.get_unlocked_level())
+	get_tree().change_scene_to_file(MAIN_MENU_SCENE_PATH)
 
 
 ## Mengonversi petak Grid (X, Z) menjadi posisi dunia 3D dengan pusat arena tepat di (0, y_pos, 0).
@@ -148,3 +272,5 @@ func toggle_mute() -> void:
 	SaveManager.data["settings"]["sfx_muted"] = next_mute
 	SaveManager.save_game()
 	mute_toggled.emit(next_mute)
+	if not next_mute:
+		AudioManager.play_click()

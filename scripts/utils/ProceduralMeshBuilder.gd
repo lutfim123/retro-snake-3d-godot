@@ -219,6 +219,245 @@ static func build_apple_3d() -> Node3D:
 	return root
 
 
+static func build_obstacle_block_3d(is_monolith: bool = false) -> Node3D:
+	var root := Node3D.new()
+	root.name = "MonolithBlock3D" if is_monolith else "ObstacleBlock3D"
+
+	var block_height := 1.38 if is_monolith else 1.10
+
+	var wall_mat := StandardMaterial3D.new()
+	wall_mat.albedo_color = Color("#24331b") if is_monolith else Color("#1c2915")
+	wall_mat.roughness = 0.52
+	wall_mat.metallic = 0.22
+
+	var body := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.94, block_height, 0.94)
+	body.mesh = box
+	body.material_override = wall_mat
+	body.position = Vector3(0.0, block_height * 0.5, 0.0)
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	root.add_child(body)
+
+	var cap_col := Color("#ffd56b") if is_monolith else Color("#9eb382")
+	var cap_mat := StandardMaterial3D.new()
+	cap_mat.albedo_color = cap_col
+	cap_mat.roughness = 0.3
+	cap_mat.emission_enabled = true
+	cap_mat.emission = cap_col
+	cap_mat.emission_energy_multiplier = 0.85 if is_monolith else 0.45
+
+	var cap := MeshInstance3D.new()
+	var cap_box := BoxMesh.new()
+	cap_box.size = Vector3(0.64, 0.09, 0.64)
+	cap.mesh = cap_box
+	cap.material_override = cap_mat
+	cap.position = Vector3(0.0, block_height + 0.045, 0.0)
+	root.add_child(cap)
+
+	return root
+
+
+static func build_rare_mouse_3d() -> Node3D:
+	var root := Node3D.new()
+	root.name = "RareMouse3D"
+
+	var body_pivot := Node3D.new()
+	body_pivot.name = "MouseBodyPivot"
+	root.add_child(body_pivot)
+
+	# Material Emas Metalik PBR Berkilau
+	var gold_mat := StandardMaterial3D.new()
+	gold_mat.albedo_color = Color("#ffd24c")
+	gold_mat.metallic = 0.88
+	gold_mat.roughness = 0.18
+	gold_mat.emission_enabled = true
+	gold_mat.emission = Color("#d99b16")
+	gold_mat.emission_energy_multiplier = 0.55
+
+	var ear_mat := StandardMaterial3D.new()
+	ear_mat.albedo_color = Color("#ffbe3b")
+	ear_mat.metallic = 0.75
+	ear_mat.roughness = 0.25
+
+	var pink_mat := StandardMaterial3D.new()
+	pink_mat.albedo_color = Color("#ff6b8b")
+	pink_mat.roughness = 0.3
+	pink_mat.emission_enabled = true
+	pink_mat.emission = Color("#ff4772")
+	pink_mat.emission_energy_multiplier = 0.5
+
+	var eye_mat := StandardMaterial3D.new()
+	eye_mat.albedo_color = Color("#120d06")
+	eye_mat.roughness = 0.1
+
+	# Badan Elips 3D
+	var torso := MeshInstance3D.new()
+	var torso_sphere := SphereMesh.new()
+	torso_sphere.radius = 0.30
+	torso_sphere.height = 0.50
+	torso_sphere.radial_segments = 20
+	torso_sphere.rings = 10
+	torso.mesh = torso_sphere
+	torso.scale = Vector3(0.95, 0.90, 1.25)
+	torso.material_override = gold_mat
+	torso.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	body_pivot.add_child(torso)
+
+	# Kepala Mengerucut ke -Z
+	var head := MeshInstance3D.new()
+	var head_sphere := SphereMesh.new()
+	head_sphere.radius = 0.20
+	head_sphere.height = 0.36
+	head.mesh = head_sphere
+	head.scale = Vector3(0.9, 0.85, 1.15)
+	head.position = Vector3(0.0, 0.06, -0.32)
+	head.material_override = gold_mat
+	body_pivot.add_child(head)
+
+	# Hidung Merah Muda
+	var nose := MeshInstance3D.new()
+	var nose_sphere := SphereMesh.new()
+	nose_sphere.radius = 0.06
+	nose_sphere.height = 0.12
+	nose.mesh = nose_sphere
+	nose.position = Vector3(0.0, 0.06, -0.53)
+	nose.material_override = pink_mat
+	body_pivot.add_child(nose)
+
+	# Sepasang Telinga Bundar & Mata 3D
+	var sides: Array[float] = [-1.0, 1.0]
+	for side_val: float in sides:
+		var ear := MeshInstance3D.new()
+		var ear_cyl := CylinderMesh.new()
+		ear_cyl.top_radius = 0.14
+		ear_cyl.bottom_radius = 0.14
+		ear_cyl.height = 0.05
+		ear.mesh = ear_cyl
+		ear.material_override = ear_mat
+		ear.position = Vector3(side_val * 0.18, 0.26, -0.22)
+		ear.rotation = Vector3(deg_to_rad(72.0), side_val * -0.25, 0.0)
+		body_pivot.add_child(ear)
+
+		var eye := MeshInstance3D.new()
+		var eye_sp := SphereMesh.new()
+		eye_sp.radius = 0.045
+		eye_sp.height = 0.09
+		eye.mesh = eye_sp
+		eye.material_override = eye_mat
+		eye.position = Vector3(side_val * 0.12, 0.13, -0.43)
+		body_pivot.add_child(eye)
+
+	# Ekor Melengkung di Belakang (+Z)
+	var tail := MeshInstance3D.new()
+	var tail_cyl := CylinderMesh.new()
+	tail_cyl.top_radius = 0.02
+	tail_cyl.bottom_radius = 0.04
+	tail_cyl.height = 0.42
+	tail.mesh = tail_cyl
+	tail.material_override = pink_mat
+	tail.position = Vector3(0.0, 0.12, 0.46)
+	tail.rotation.x = deg_to_rad(-58.0)
+	body_pivot.add_child(tail)
+
+	# Lampu OmniLight3D Emas Hangat
+	var omni := OmniLight3D.new()
+	omni.name = "MouseGlowLight3D"
+	omni.light_color = Color("#ffd966")
+	omni.light_energy = 1.4
+	omni.omni_range = 3.6
+	omni.position = Vector3(0.0, 0.45, 0.0)
+	root.add_child(omni)
+
+	# Label3D Countdown Melayang di Atas Tikus
+	var lbl := Label3D.new()
+	lbl.name = "CountdownLabel3D"
+	lbl.text = "8.0s"
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.font_size = 44
+	lbl.outline_size = 12
+	lbl.modulate = Color("#ffe478")
+	lbl.outline_modulate = Color("#141a0e")
+	lbl.position = Vector3(0.0, 0.92, 0.0)
+	root.add_child(lbl)
+
+	return root
+
+
+static func spawn_smoke_poof_3d(parent: Node, world_pos: Vector3) -> void:
+	if parent == null or not is_instance_valid(parent):
+		return
+
+	var particles := GPUParticles3D.new()
+	particles.position = world_pos
+	particles.amount = 16
+	particles.lifetime = 0.65
+	particles.one_shot = true
+	particles.explosiveness = 0.92
+	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var proc_mat := ParticleProcessMaterial.new()
+	proc_mat.direction = Vector3(0.0, 1.0, 0.0)
+	proc_mat.spread = 85.0
+	proc_mat.initial_velocity_min = 1.4
+	proc_mat.initial_velocity_max = 3.4
+	proc_mat.gravity = Vector3(0.0, 2.2, 0.0)
+	proc_mat.scale_min = 0.8
+	proc_mat.scale_max = 1.6
+	proc_mat.damping_min = 2.5
+	proc_mat.damping_max = 4.0
+	particles.process_material = proc_mat
+
+	var puff_sphere := SphereMesh.new()
+	puff_sphere.radius = 0.16
+	puff_sphere.height = 0.32
+	puff_sphere.radial_segments = 12
+	puff_sphere.rings = 6
+
+	var puff_mat := StandardMaterial3D.new()
+	puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	puff_mat.albedo_color = Color(0.88, 0.92, 0.85, 0.78)
+	puff_mat.roughness = 0.9
+	puff_sphere.material = puff_mat
+	particles.draw_pass_1 = puff_sphere
+
+	parent.add_child(particles)
+	particles.emitting = true
+
+	var cleanup := parent.get_tree().create_timer(0.95)
+	cleanup.timeout.connect(func() -> void:
+		if is_instance_valid(particles):
+			particles.queue_free()
+	)
+
+
+static func spawn_floating_text_3d(parent: Node, world_pos: Vector3, txt: String, col: Color) -> void:
+	if parent == null or not is_instance_valid(parent):
+		return
+
+	var lbl := Label3D.new()
+	lbl.text = txt
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.font_size = 46
+	lbl.outline_size = 12
+	lbl.modulate = col
+	lbl.outline_modulate = Color("#0d1309")
+	lbl.position = world_pos + Vector3(0.0, 0.55, 0.0)
+	parent.add_child(lbl)
+
+	var tw := parent.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(lbl, "position:y", lbl.position.y + 1.35, 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.85).set_delay(0.2)
+	tw.tween_property(lbl, "outline_modulate:a", 0.0, 0.85).set_delay(0.2)
+	tw.chain().tween_callback(func() -> void:
+		if is_instance_valid(lbl):
+			lbl.queue_free()
+	)
+
+
 static func spawn_burst_particles_3d(parent: Node, world_pos: Vector3, color: Color, amount: int = 18) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return

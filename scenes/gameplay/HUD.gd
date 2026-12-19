@@ -1,30 +1,59 @@
 class_name PlayHUD
 extends CanvasLayer
 ## HUD.gd
-## Overlay UI bergaya Retro-Arcade Nokia di atas viewport 3D untuk Bagian 1
-## (dirancang modular agar siap diperluas dengan EXP Bar & Timer Tikus pada Bagian 2).
+## Overlay UI Gameplay Retro-Arcade Nokia 3D lengkap dengan:
+## - Baris 1: Skor, High Score, Indikator Level, Kamera 3D, Pause, Fullscreen, SFX
+## - Baris 2: Target EXP Progress Bar dinamis + Indikator Hitung Mundur Tikus Langka
+## - Virtual D-Pad opsional & deteksi Swipe layar sentuh
+## - Modal Level Complete, Pause Menu, dan Game Over lengkap.
 
 signal restart_requested
 signal pause_toggle_requested
 signal camera_switch_requested
+signal main_menu_requested
+signal next_level_requested
+signal level_menu_requested
+signal direction_injected(dir_vec: Vector2i)
 
 var _score_label: Label
 var _high_score_label: Label
+var _level_badge_label: Label
 var _cam_btn: Button
 var _pause_btn: Button
 var _fs_btn: Button
 var _mute_btn: Button
 
+var _exp_progress_bar: ProgressBar
+var _exp_fill_style: StyleBoxFlat
+var _exp_text_label: Label
+var _mouse_alert_panel: PanelContainer
+var _mouse_alert_label: Label
+var _is_endless_level: bool = false
+
 var _waiting_panel: PanelContainer
 var _waiting_label: Label
+
+var _dpad_toggle_btn: Button
+var _dpad_container: Control
+
 var _pause_overlay: Control
+var _level_complete_overlay: Control
+var _lc_title_label: Label
+var _lc_unlock_label: Label
+var _lc_score_label: Label
+var _lc_next_btn: Button
+
 var _gameover_overlay: Control
 var _gameover_reason_label: Label
+var _gameover_level_label: Label
 var _gameover_score_label: Label
 var _gameover_high_label: Label
 var _gameover_new_badge: Label
 
 var _pulse_clock: float = 0.0
+var _exp_tween: Tween = null
+var _touch_active: bool = false
+var _touch_start_pos: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -33,13 +62,101 @@ func _ready() -> void:
 	_refresh_top_bar()
 
 
+func _input(event: InputEvent) -> void:
+	if _is_any_modal_open():
+		return
+
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			_touch_active = true
+			_touch_start_pos = st.position
+		else:
+			_touch_active = false
+	elif event is InputEventScreenDrag and _touch_active:
+		var sd := event as InputEventScreenDrag
+		var diff := sd.position - _touch_start_pos
+		if diff.length() >= 38.0:
+			_touch_active = false
+			if absf(diff.x) > absf(diff.y):
+				direction_injected.emit(GameManager.DIR_RIGHT if diff.x > 0.0 else GameManager.DIR_LEFT)
+			else:
+				direction_injected.emit(GameManager.DIR_DOWN if diff.y > 0.0 else GameManager.DIR_UP)
+
+
 func _process(delta: float) -> void:
 	_pulse_clock += delta
+
 	if _waiting_panel != null and _waiting_panel.visible:
 		_waiting_label.modulate.a = 0.45 + 0.55 * (0.5 + 0.5 * sin(_pulse_clock * 5.0))
+
+	if _is_endless_level and _exp_fill_style != null:
+		var glow := 0.82 + 0.18 * sin(_pulse_clock * 4.0)
+		_exp_fill_style.bg_color = Color(1.0 * glow, 0.82 * glow, 0.30 * glow, 0.95)
+
+	if _mouse_alert_panel != null and _mouse_alert_panel.visible:
+		var pulse := 0.72 + 0.28 * absf(sin(_pulse_clock * 8.5))
+		_mouse_alert_panel.modulate = Color(1.0, pulse, 0.75, 1.0)
+
 	if _gameover_overlay != null and _gameover_overlay.visible and _gameover_new_badge.visible:
 		var s := 1.0 + 0.06 * sin(_pulse_clock * 7.0)
 		_gameover_new_badge.scale = Vector2(s, s)
+
+
+func configure_level_header(level_num: int, level_name: String, cur_exp: int, tgt_exp: int) -> void:
+	if _level_badge_label != null:
+		_level_badge_label.text = "LV%d [%s]" % [level_num, level_name]
+	_is_endless_level = (tgt_exp <= 0)
+	update_exp_progress(cur_exp, tgt_exp, true)
+
+
+func update_exp_progress(cur_exp: int, tgt_exp: int, instant: bool = false) -> void:
+	if _exp_progress_bar == null or _exp_text_label == null:
+		return
+
+	if tgt_exp <= 0:
+		_is_endless_level = true
+		_exp_progress_bar.max_value = 100.0
+		_exp_progress_bar.value = 100.0
+		_exp_text_label.text = "★ ENDLESS MASTER MODE (∞) ★"
+		_exp_text_label.add_theme_color_override("font_color", Color("#ffe066"))
+		return
+
+	_is_endless_level = false
+	_exp_fill_style.bg_color = Color("#9fd86b")
+	_exp_progress_bar.max_value = float(tgt_exp)
+
+	var clamped_exp := clampi(cur_exp, 0, tgt_exp)
+	var pct := int(round((float(clamped_exp) / float(tgt_exp)) * 100.0))
+
+	# Buat bar kotak ASCII retro ala storyboard referensi (maks 10 kotak)
+	var blocks_total := mini(tgt_exp, 10)
+	var blocks_filled := int(round((float(clamped_exp) / float(tgt_exp)) * float(blocks_total)))
+	var bar_str := ""
+	for i in range(blocks_total):
+		bar_str += "■" if i < blocks_filled else "□"
+
+	_exp_text_label.text = "[%s] %d/%d (%d%%)" % [bar_str, clamped_exp, tgt_exp, pct]
+	_exp_text_label.add_theme_color_override("font_color", Color("#d4e6b5"))
+
+	if _exp_tween != null and _exp_tween.is_valid():
+		_exp_tween.kill()
+
+	if instant:
+		_exp_progress_bar.value = float(clamped_exp)
+	else:
+		_exp_tween = create_tween()
+		_exp_tween.tween_property(_exp_progress_bar, "value", float(clamped_exp), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func set_mouse_timer_indicator(active: bool, time_left: float) -> void:
+	if _mouse_alert_panel == null:
+		return
+	_mouse_alert_panel.visible = active
+	if active and _mouse_alert_label != null:
+		_mouse_alert_label.text = "🐭 TIKUS LANGKA: %.1fs!" % maxf(0.0, time_left)
+		var urgent := time_left <= 3.0
+		_mouse_alert_label.add_theme_color_override("font_color", Color("#ff7b72") if urgent else Color("#ffe066"))
 
 
 func set_waiting_for_input(waiting: bool) -> void:
@@ -54,20 +171,37 @@ func set_paused_overlay(is_paused: bool) -> void:
 		_pause_btn.text = "[P] RESUME" if is_paused else "[P] PAUSE"
 
 
-func show_game_over(reason: String, final_score: int, high_score: int, is_new_high: bool) -> void:
+func show_level_complete(cleared_lv: int, cleared_name: String, next_lv: int, next_name: String, cumulative_score: int) -> void:
+	if _level_complete_overlay == null:
+		return
+	set_waiting_for_input(false)
+	_lc_title_label.text = "★ LEVEL %d [%s] SELESAI! ★" % [cleared_lv, cleared_name]
+	_lc_unlock_label.text = "🔓 LEVEL %d: %s TELAH TERBUKA!" % [next_lv, next_name]
+	_lc_score_label.text = "SKOR KUMULATIF SAAT INI : %04d" % cumulative_score
+	_lc_next_btn.text = "[ ▶ LANJUT KE LEVEL %d: %s (SPASI) ]" % [next_lv, next_name]
+	_level_complete_overlay.visible = true
+
+
+func hide_level_complete() -> void:
+	if _level_complete_overlay != null:
+		_level_complete_overlay.visible = false
+
+
+func show_game_over(reason: String, level_reached: int, level_name: String, final_score: int, high_score: int, is_new_high: bool) -> void:
 	if _gameover_overlay == null:
 		return
 
 	var reason_msg := "TABRAKAN TERJADI!"
 	match reason:
 		"WALL":
-			reason_msg = "MENABRAK DINDING ARENA! [WALL]"
+			reason_msg = "MENABRAK DINDING ARENA!"
 		"SELF":
-			reason_msg = "MENGGIGIT EKOR SENDIRI! [SELF]"
+			reason_msg = "MENGGIGIT EKOR SENDIRI!"
 		"OBSTACLE":
-			reason_msg = "MENABRAK RINTANGAN LEVEL! [OBSTACLE]"
+			reason_msg = "MENABRAK RINTANGAN LEVEL!"
 
 	_gameover_reason_label.text = reason_msg
+	_gameover_level_label.text = "LEVEL : %d (%s)" % [level_reached, level_name]
 	_gameover_score_label.text = "SCORE : %04d" % final_score
 	_gameover_high_label.text = "HIGH  : %04d" % high_score
 	_gameover_new_badge.visible = is_new_high and final_score > 0
@@ -77,6 +211,13 @@ func show_game_over(reason: String, final_score: int, high_score: int, is_new_hi
 func hide_game_over() -> void:
 	if _gameover_overlay != null:
 		_gameover_overlay.visible = false
+
+
+func _is_any_modal_open() -> bool:
+	var p := _pause_overlay != null and _pause_overlay.visible
+	var lc := _level_complete_overlay != null and _level_complete_overlay.visible
+	var go := _gameover_overlay != null and _gameover_overlay.visible
+	return p or lc or go
 
 
 func _connect_global_signals() -> void:
@@ -122,50 +263,107 @@ func _build_hud_interface() -> void:
 	add_child(root)
 
 	# ==========================================
-	# 1. TOP BAR RETRO NOKIA 3D
+	# 1. TOP PANEL 2 BARIS (SKOR & TARGET EXP BAR)
 	# ==========================================
 	var top_panel := PanelContainer.new()
 	top_panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_panel.offset_left = 16.0
-	top_panel.offset_top = 12.0
-	top_panel.offset_right = -16.0
-	top_panel.offset_bottom = 64.0
-	top_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.13, 0.07, 0.88), Color("#9eb382"), 2))
+	top_panel.offset_left = 14.0
+	top_panel.offset_top = 10.0
+	top_panel.offset_right = -14.0
+	top_panel.offset_bottom = 92.0
+	top_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.12, 0.06, 0.90), Color("#9eb382"), 2))
 	root.add_child(top_panel)
 
-	var top_hbox := HBoxContainer.new()
-	top_hbox.add_theme_constant_override("separation", 18)
-	top_panel.add_child(top_hbox)
+	var top_vbox := VBoxContainer.new()
+	top_vbox.add_theme_constant_override("separation", 6)
+	top_panel.add_child(top_vbox)
 
-	_score_label = _make_label("SCORE: 0000", 20, Color("#d4e6b5"))
-	top_hbox.add_child(_score_label)
+	# --- BARIS 1 ---
+	var row1 := HBoxContainer.new()
+	row1.add_theme_constant_override("separation", 14)
+	top_vbox.add_child(row1)
 
-	var sep1 := _make_label("|", 18, Color("#566b44"))
-	top_hbox.add_child(sep1)
+	_score_label = _make_label("SCORE: 0000", 19, Color("#d4e6b5"))
+	row1.add_child(_score_label)
 
-	_high_score_label = _make_label("HIGH: 0000", 20, Color("#9eb382"))
-	top_hbox.add_child(_high_score_label)
+	row1.add_child(_make_label("|", 17, Color("#4e633d")))
 
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_hbox.add_child(spacer)
+	_high_score_label = _make_label("HIGH: 0000", 19, Color("#9eb382"))
+	row1.add_child(_high_score_label)
+
+	row1.add_child(_make_label("|", 17, Color("#4e633d")))
+
+	_level_badge_label = _make_label("LV1 [CLASSIC]", 18, Color("#ffd56b"))
+	row1.add_child(_level_badge_label)
+
+	var spacer1 := Control.new()
+	spacer1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row1.add_child(spacer1)
 
 	_cam_btn = _make_top_button("[C] CAM: ANGLED 3D")
 	_cam_btn.pressed.connect(func() -> void: camera_switch_requested.emit())
-	top_hbox.add_child(_cam_btn)
+	row1.add_child(_cam_btn)
 
 	_pause_btn = _make_top_button("[P] PAUSE")
 	_pause_btn.pressed.connect(func() -> void: pause_toggle_requested.emit())
-	top_hbox.add_child(_pause_btn)
+	row1.add_child(_pause_btn)
 
 	_fs_btn = _make_top_button("[F] FULL")
-	_fs_btn.pressed.connect(func() -> void: GameManager.toggle_fullscreen())
-	top_hbox.add_child(_fs_btn)
+	_fs_btn.pressed.connect(func() -> void:
+		AudioManager.play_click()
+		GameManager.toggle_fullscreen()
+	)
+	row1.add_child(_fs_btn)
 
 	_mute_btn = _make_top_button("[M] SFX: ON")
 	_mute_btn.pressed.connect(func() -> void: GameManager.toggle_mute())
-	top_hbox.add_child(_mute_btn)
+	row1.add_child(_mute_btn)
+
+	# --- BARIS 2: TARGET EXP PROGRESS BAR & ALERT TIKUS LANGKA ---
+	var row2 := HBoxContainer.new()
+	row2.add_theme_constant_override("separation", 12)
+	top_vbox.add_child(row2)
+
+	var exp_title := _make_label("TARGET EXP:", 14, Color("#9eb382"))
+	row2.add_child(exp_title)
+
+	_exp_progress_bar = ProgressBar.new()
+	_exp_progress_bar.show_percentage = false
+	_exp_progress_bar.custom_minimum_size = Vector2(210.0, 18.0)
+	_exp_progress_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bar_bg := StyleBoxFlat.new()
+	bar_bg.bg_color = Color("#182212")
+	bar_bg.border_color = Color("#5b7048")
+	bar_bg.set_border_width_all(1)
+	bar_bg.set_corner_radius_all(3)
+	_exp_fill_style = StyleBoxFlat.new()
+	_exp_fill_style.bg_color = Color("#9fd86b")
+	_exp_fill_style.set_corner_radius_all(3)
+	_exp_progress_bar.add_theme_stylebox_override("background", bar_bg)
+	_exp_progress_bar.add_theme_stylebox_override("fill", _exp_fill_style)
+	row2.add_child(_exp_progress_bar)
+
+	_exp_text_label = _make_label("[□□□□□□□□] 0/8 (0%)", 14, Color("#d4e6b5"))
+	row2.add_child(_exp_text_label)
+
+	var spacer2 := Control.new()
+	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row2.add_child(spacer2)
+
+	_mouse_alert_panel = PanelContainer.new()
+	var alert_style := _make_panel_style(Color(0.24, 0.16, 0.04, 0.95), Color("#ffd54f"), 1)
+	alert_style.content_margin_top = 2.0
+	alert_style.content_margin_bottom = 2.0
+	alert_style.content_margin_left = 10.0
+	alert_style.content_margin_right = 10.0
+	_mouse_alert_panel.add_theme_stylebox_override("panel", alert_style)
+	_mouse_alert_panel.visible = false
+	row2.add_child(_mouse_alert_panel)
+
+	_mouse_alert_label = _make_label("🐭 TIKUS LANGKA: 8.0s!", 14, Color("#ffe066"))
+	_mouse_alert_panel.add_child(_mouse_alert_label)
 
 	# ==========================================
 	# 2. PROMPT WAITING FOR INPUT
@@ -174,20 +372,25 @@ func _build_hud_interface() -> void:
 	_waiting_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_waiting_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_waiting_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_waiting_panel.offset_left = -290.0
-	_waiting_panel.offset_right = 290.0
-	_waiting_panel.offset_top = -92.0
-	_waiting_panel.offset_bottom = -34.0
+	_waiting_panel.offset_left = -310.0
+	_waiting_panel.offset_right = 310.0
+	_waiting_panel.offset_top = -86.0
+	_waiting_panel.offset_bottom = -30.0
 	_waiting_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_waiting_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.12, 0.06, 0.86), Color("#879571"), 2))
+	_waiting_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.12, 0.06, 0.88), Color("#879571"), 2))
 	root.add_child(_waiting_panel)
 
-	_waiting_label = _make_label("TEKAN [W / A / S / D] ATAU [TOMBOL PANAH] UNTUK MULAI", 17, Color("#d4e6b5"))
+	_waiting_label = _make_label("ULAR SIAP — TEKAN [W/A/S/D], [PANAH], ATAU [SWIPE] UNTUK MULAI", 15, Color("#d4e6b5"))
 	_waiting_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_waiting_panel.add_child(_waiting_label)
 
 	# ==========================================
-	# 3. PAUSE OVERLAY
+	# 3. VIRTUAL D-PAD OPSIONAL (POJOK KANAN BAWAH)
+	# ==========================================
+	_build_virtual_dpad(root)
+
+	# ==========================================
+	# 4. PAUSE OVERLAY
 	# ==========================================
 	_pause_overlay = _build_modal_backdrop(root)
 	_pause_overlay.visible = false
@@ -196,13 +399,13 @@ func _build_hud_interface() -> void:
 	pause_card.set_anchors_preset(Control.PRESET_CENTER)
 	pause_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	pause_card.grow_vertical = Control.GROW_DIRECTION_BOTH
-	pause_card.custom_minimum_size = Vector2(440.0, 210.0)
-	pause_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.12, 0.06, 0.95), Color("#9eb382"), 3))
+	pause_card.custom_minimum_size = Vector2(460.0, 260.0)
+	pause_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.12, 0.06, 0.96), Color("#9eb382"), 3))
 	_pause_overlay.add_child(pause_card)
 
 	var pause_vbox := VBoxContainer.new()
 	pause_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	pause_vbox.add_theme_constant_override("separation", 16)
+	pause_vbox.add_theme_constant_override("separation", 14)
 	pause_card.add_child(pause_vbox)
 
 	var pause_title := _make_label("PERMAINAN DIJEDA", 28, Color("#d4e6b5"))
@@ -213,12 +416,61 @@ func _build_hud_interface() -> void:
 	pause_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pause_vbox.add_child(pause_sub)
 
-	var resume_btn := _make_action_button("[ LANJUTKAN PERMAINAN ]")
+	var resume_btn := _make_action_button("[ ▶ LANJUTKAN PERMAINAN ]")
 	resume_btn.pressed.connect(func() -> void: pause_toggle_requested.emit())
 	pause_vbox.add_child(resume_btn)
 
+	var pause_menu_btn := _make_action_button("[ 🏠 KEMBALI KE MENU UTAMA ]")
+	pause_menu_btn.pressed.connect(func() -> void: main_menu_requested.emit())
+	pause_vbox.add_child(pause_menu_btn)
+
 	# ==========================================
-	# 4. GAME OVER OVERLAY
+	# 5. LEVEL COMPLETE SELEBRASI OVERLAY
+	# ==========================================
+	_level_complete_overlay = _build_modal_backdrop(root)
+	_level_complete_overlay.visible = false
+
+	var lc_card := PanelContainer.new()
+	lc_card.set_anchors_preset(Control.PRESET_CENTER)
+	lc_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	lc_card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	lc_card.custom_minimum_size = Vector2(540.0, 330.0)
+	lc_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.13, 0.06, 0.97), Color("#ffd54f"), 3))
+	_level_complete_overlay.add_child(lc_card)
+
+	var lc_vbox := VBoxContainer.new()
+	lc_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	lc_vbox.add_theme_constant_override("separation", 14)
+	lc_card.add_child(lc_vbox)
+
+	_lc_title_label = _make_label("★ LEVEL 1 [CLASSIC] SELESAI! ★", 26, Color("#ffe066"))
+	_lc_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lc_vbox.add_child(_lc_title_label)
+
+	_lc_unlock_label = _make_label("🔓 LEVEL 2: TUNNELS TELAH TERBUKA!", 18, Color("#a9e378"))
+	_lc_unlock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lc_vbox.add_child(_lc_unlock_label)
+
+	_lc_score_label = _make_label("SKOR KUMULATIF SAAT INI : 0080", 17, Color("#d4e6b5"))
+	_lc_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lc_vbox.add_child(_lc_score_label)
+
+	var lc_hint := _make_label("Ular akan di-reset ke ukuran awal (3 segmen) & diam menunggu input Anda.", 13, Color("#9eb382"))
+	lc_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lc_vbox.add_child(lc_hint)
+
+	_lc_next_btn = _make_action_button("[ ▶ LANJUT KE LEVEL BERIKUTNYA (SPASI) ]")
+	_lc_next_btn.custom_minimum_size = Vector2(420.0, 44.0)
+	_lc_next_btn.pressed.connect(func() -> void: next_level_requested.emit())
+	lc_vbox.add_child(_lc_next_btn)
+
+	var lc_menu_btn := _make_action_button("[ 📋 LIHAT MENU LEVEL (ESC) ]")
+	lc_menu_btn.custom_minimum_size = Vector2(420.0, 42.0)
+	lc_menu_btn.pressed.connect(func() -> void: level_menu_requested.emit())
+	lc_vbox.add_child(lc_menu_btn)
+
+	# ==========================================
+	# 6. GAME OVER OVERLAY LENGKAP
 	# ==========================================
 	_gameover_overlay = _build_modal_backdrop(root)
 	_gameover_overlay.visible = false
@@ -227,51 +479,111 @@ func _build_hud_interface() -> void:
 	go_card.set_anchors_preset(Control.PRESET_CENTER)
 	go_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	go_card.grow_vertical = Control.GROW_DIRECTION_BOTH
-	go_card.custom_minimum_size = Vector2(500.0, 310.0)
+	go_card.custom_minimum_size = Vector2(510.0, 370.0)
 	go_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.11, 0.06, 0.96), Color("#d94c3d"), 3))
 	_gameover_overlay.add_child(go_card)
 
 	var go_vbox := VBoxContainer.new()
 	go_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	go_vbox.add_theme_constant_override("separation", 12)
+	go_vbox.add_theme_constant_override("separation", 10)
 	go_card.add_child(go_vbox)
 
 	var go_title := _make_label("GAME OVER", 34, Color("#f05a48"))
 	go_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	go_vbox.add_child(go_title)
 
-	_gameover_reason_label = _make_label("MENABRAK DINDING ARENA!", 16, Color("#e0b2a4"))
+	_gameover_reason_label = _make_label("MENABRAK DINDING ARENA!", 16, Color("#f2b8ad"))
 	_gameover_reason_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	go_vbox.add_child(_gameover_reason_label)
 
 	var sep_bar := ColorRect.new()
-	sep_bar.custom_minimum_size = Vector2(360.0, 2.0)
+	sep_bar.custom_minimum_size = Vector2(380.0, 2.0)
 	sep_bar.color = Color("#3b4f2d")
 	go_vbox.add_child(sep_bar)
+
+	_gameover_level_label = _make_label("LEVEL : 1 (CLASSIC)", 17, Color("#ffd56b"))
+	_gameover_level_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	go_vbox.add_child(_gameover_level_label)
 
 	_gameover_score_label = _make_label("SCORE : 0000", 22, Color("#d4e6b5"))
 	_gameover_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	go_vbox.add_child(_gameover_score_label)
 
-	_gameover_high_label = _make_label("HIGH  : 0000", 19, Color("#9eb382"))
+	_gameover_high_label = _make_label("HIGH  : 0000", 18, Color("#9eb382"))
 	_gameover_high_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	go_vbox.add_child(_gameover_high_label)
 
-	_gameover_new_badge = _make_label("★ NEW HIGH SCORE! ★", 18, Color("#ffd15c"))
+	_gameover_new_badge = _make_label("★ REKOR SKOR TERTINGGI BARU! ★", 17, Color("#ffd15c"))
 	_gameover_new_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_gameover_new_badge.pivot_offset = Vector2(180.0, 12.0)
+	_gameover_new_badge.pivot_offset = Vector2(210.0, 12.0)
 	_gameover_new_badge.visible = false
 	go_vbox.add_child(_gameover_new_badge)
 
-	var retry_btn := _make_action_button("[ MAIN LAGI (SPASI / ENTER) ]")
+	var retry_btn := _make_action_button("[ ↻ MAIN LAGI (SPASI) ]")
+	retry_btn.custom_minimum_size = Vector2(340.0, 42.0)
 	retry_btn.pressed.connect(func() -> void: restart_requested.emit())
 	go_vbox.add_child(retry_btn)
+
+	var go_menu_btn := _make_action_button("[ 🏠 MENU UTAMA (ESC) ]")
+	go_menu_btn.custom_minimum_size = Vector2(340.0, 40.0)
+	go_menu_btn.pressed.connect(func() -> void: main_menu_requested.emit())
+	go_vbox.add_child(go_menu_btn)
+
+
+func _build_virtual_dpad(root: Control) -> void:
+	_dpad_toggle_btn = _make_top_button("[DPAD]")
+	_dpad_toggle_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_dpad_toggle_btn.offset_left = -96.0
+	_dpad_toggle_btn.offset_top = -44.0
+	_dpad_toggle_btn.offset_right = -16.0
+	_dpad_toggle_btn.offset_bottom = -12.0
+	root.add_child(_dpad_toggle_btn)
+
+	_dpad_container = Control.new()
+	_dpad_container.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_dpad_container.offset_left = -182.0
+	_dpad_container.offset_top = -216.0
+	_dpad_container.offset_right = -16.0
+	_dpad_container.offset_bottom = -52.0
+	_dpad_container.visible = DisplayServer.is_touchscreen_available()
+	root.add_child(_dpad_container)
+
+	_dpad_toggle_btn.pressed.connect(func() -> void:
+		AudioManager.play_click()
+		_dpad_container.visible = not _dpad_container.visible
+	)
+
+	var btn_sz := Vector2(52.0, 52.0)
+	var up_btn := _make_dpad_button("▲", Vector2(56.0, 0.0), btn_sz)
+	up_btn.pressed.connect(func() -> void: direction_injected.emit(GameManager.DIR_UP))
+	_dpad_container.add_child(up_btn)
+
+	var left_btn := _make_dpad_button("◀", Vector2(0.0, 56.0), btn_sz)
+	left_btn.pressed.connect(func() -> void: direction_injected.emit(GameManager.DIR_LEFT))
+	_dpad_container.add_child(left_btn)
+
+	var right_btn := _make_dpad_button("▶", Vector2(112.0, 56.0), btn_sz)
+	right_btn.pressed.connect(func() -> void: direction_injected.emit(GameManager.DIR_RIGHT))
+	_dpad_container.add_child(right_btn)
+
+	var down_btn := _make_dpad_button("▼", Vector2(56.0, 112.0), btn_sz)
+	down_btn.pressed.connect(func() -> void: direction_injected.emit(GameManager.DIR_DOWN))
+	_dpad_container.add_child(down_btn)
+
+
+func _make_dpad_button(symbol: String, pos: Vector2, sz: Vector2) -> Button:
+	var btn := _make_top_button(symbol)
+	btn.position = pos
+	btn.size = sz
+	btn.add_theme_font_size_override("font_size", 20)
+	btn.modulate = Color(1.0, 1.0, 1.0, 0.80)
+	return btn
 
 
 func _build_modal_backdrop(parent: Control) -> Control:
 	var backdrop := ColorRect.new()
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.04, 0.06, 0.03, 0.62)
+	backdrop.color = Color(0.04, 0.06, 0.03, 0.66)
 	parent.add_child(backdrop)
 	return backdrop
 
@@ -282,10 +594,10 @@ func _make_panel_style(bg_col: Color, border_col: Color, border_w: int) -> Style
 	style.border_color = border_col
 	style.set_border_width_all(border_w)
 	style.set_corner_radius_all(6)
-	style.content_margin_left = 18.0
-	style.content_margin_right = 18.0
-	style.content_margin_top = 10.0
-	style.content_margin_bottom = 10.0
+	style.content_margin_left = 14.0
+	style.content_margin_right = 14.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
 	return style
 
 
@@ -302,18 +614,28 @@ func _make_top_button(txt: String) -> Button:
 	btn.text = txt
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	btn.add_theme_font_size_override("font_size", 14)
+	btn.add_theme_font_size_override("font_size", 13)
 	btn.add_theme_color_override("font_color", Color("#d4e6b5"))
 	btn.add_theme_color_override("font_hover_color", Color("#ffffff"))
-	btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.16, 0.23, 0.13, 0.9), Color("#637850"), 1))
-	btn.add_theme_stylebox_override("hover", _make_panel_style(Color(0.24, 0.34, 0.19, 0.95), Color("#b7cc97"), 1))
-	btn.add_theme_stylebox_override("pressed", _make_panel_style(Color(0.12, 0.17, 0.10, 1.0), Color("#d4e6b5"), 1))
+	var normal_st := _make_panel_style(Color(0.16, 0.23, 0.13, 0.92), Color("#637850"), 1)
+	normal_st.content_margin_top = 4.0
+	normal_st.content_margin_bottom = 4.0
+	normal_st.content_margin_left = 10.0
+	normal_st.content_margin_right = 10.0
+	var hover_st := _make_panel_style(Color(0.25, 0.35, 0.20, 0.96), Color("#b7cc97"), 1)
+	hover_st.content_margin_top = 4.0
+	hover_st.content_margin_bottom = 4.0
+	hover_st.content_margin_left = 10.0
+	hover_st.content_margin_right = 10.0
+	btn.add_theme_stylebox_override("normal", normal_st)
+	btn.add_theme_stylebox_override("hover", hover_st)
+	btn.add_theme_stylebox_override("pressed", normal_st)
 	return btn
 
 
 func _make_action_button(txt: String) -> Button:
 	var btn := _make_top_button(txt)
-	btn.custom_minimum_size = Vector2(300.0, 44.0)
+	btn.custom_minimum_size = Vector2(320.0, 42.0)
 	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	btn.add_theme_font_size_override("font_size", 16)
+	btn.add_theme_font_size_override("font_size", 15)
 	return btn

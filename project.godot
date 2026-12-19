@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Retro Snake 3D: Wager & Scales"
 config/description="3D Classic Nokia Snake Arcade with Wager, Pure Gacha & Offline Cryptographic Skin Trading"
-run/main_scene="res://scenes/gameplay/PlayArena3D.tscn"
+run/main_scene="res://scenes/main_menu/MainMenu3D.tscn"
 config/features=PackedStringArray("4.8")
 config/icon="res://icon.svg"
 
@@ -20,6 +20,7 @@ config/icon="res://icon.svg"
 
 SaveManager="*res://autoload/SaveManager.gd"
 GameManager="*res://autoload/GameManager.gd"
+AudioManager="*res://autoload/AudioManager.gd"
 
 [display]
 

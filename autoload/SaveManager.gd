@@ -189,3 +189,22 @@ func record_game_finished() -> void:
 
 func get_equipped_skin_id() -> String:
 	return str(data["inventory"].get("equipped_skin_id", "nokia_classic_voxel"))
+
+
+func get_unlocked_level() -> int:
+	return clampi(int(data["progression"].get("unlocked_level", 1)), 1, 3)
+
+
+func unlock_level(level_num: int) -> bool:
+	var clamped := clampi(level_num, 1, 3)
+	var current_unlocked := get_unlocked_level()
+	if clamped > current_unlocked:
+		data["progression"]["unlocked_level"] = clamped
+		save_game()
+		return true
+	return false
+
+
+func record_mouse_caught() -> void:
+	data["progression"]["total_mice_caught"] = int(data["progression"].get("total_mice_caught", 0)) + 1
+	save_game()

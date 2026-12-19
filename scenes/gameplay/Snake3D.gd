@@ -2,15 +2,18 @@ class_name Snake3D
 extends Node3D
 ## Snake3D.gd
 ## Mengelola state machine ular, logika Array[Vector2i] berbasis tick diskrit,
-## antrean input (Direction Queue), interpolasi visual 3D (lerp & slerp), serta hook visual skin 3D.
+## antrean input (Direction Queue), interpolasi visual 3D (lerp & slerp),
+## mode AI Demo otomatis untuk Main Menu 3D, serta deteksi makan apel & Tikus Langka.
 
 signal started_moving
 signal apple_eaten(cell: Vector2i)
+signal mouse_eaten(cell: Vector2i)
 signal crashed(reason: String, crash_cell: Vector2i)
 
 enum SnakeState {
 	WAITING_FOR_INPUT,
 	MOVING,
+	LEVEL_COMPLETE,
 	DEAD,
 	PAUSED
 }
@@ -19,6 +22,8 @@ const DEFAULT_TICK_DELAY: float = 0.15
 const MAX_DIR_QUEUE: int = 2
 const HEAD_Y_HEIGHT: float = 0.36
 const BODY_Y_HEIGHT: float = 0.33
+
+@export var is_ai_demo: bool = false
 
 var state: int = SnakeState.WAITING_FOR_INPUT
 var tick_delay: float = DEFAULT_TICK_DELAY
@@ -33,6 +38,7 @@ var active_skin_id: String = "nokia_classic_voxel"
 
 var _state_before_pause: int = SnakeState.WAITING_FOR_INPUT
 var _food_pos: Vector2i = Vector2i(-1, -1)
+var _mouse_pos: Vector2i = Vector2i(-1, -1)
 var _obstacle_lookup: Dictionary = {}
 
 var _visual_container: Node3D
@@ -51,30 +57,29 @@ func _ready() -> void:
 	add_child(_visual_container)
 
 
-func reset_snake(obstacles: Array[Vector2i] = []) -> void:
+func reset_snake(obstacles: Array[Vector2i] = [], initial_tick_delay: float = DEFAULT_TICK_DELAY) -> void:
 	_obstacle_lookup.clear()
 	for obs_cell: Vector2i in obstacles:
 		_obstacle_lookup[obs_cell] = true
 
-	# Panjang awal 3 segmen di posisi aman menghadap Timur (+X)
-	segments = [
-		Vector2i(10, 5),
-		Vector2i(9, 5),
-		Vector2i(8, 5)
-	]
+	# Panjang awal 3 segmen di posisi aman bebas rintangan Level 1, 2, dan 3
+	segments = GameManager.SAFE_SPAWN_SEGMENTS.duplicate()
 	prev_segments = segments.duplicate()
 	current_dir = GameManager.DIR_RIGHT
 	dir_queue.clear()
 
-	tick_delay = DEFAULT_TICK_DELAY
+	tick_delay = initial_tick_delay
 	tick_accumulator = 0.0
 	_current_head_yaw = GameManager.dir_to_yaw(current_dir)
 	_target_head_yaw = _current_head_yaw
 
-	state = SnakeState.WAITING_FOR_INPUT
-	_state_before_pause = state
-	GameManager.game_state_changed.emit("WAITING_FOR_INPUT")
+	if is_ai_demo:
+		state = SnakeState.MOVING
+	else:
+		state = SnakeState.WAITING_FOR_INPUT
+		GameManager.game_state_changed.emit("WAITING_FOR_INPUT")
 
+	_state_before_pause = state
 	apply_skin_visuals(SaveManager.get_equipped_skin_id())
 	_sync_visual_transforms(1.0, 0.0)
 
@@ -105,8 +110,19 @@ func set_food_position(cell: Vector2i) -> void:
 	_food_pos = cell
 
 
+func set_mouse_position(cell: Vector2i) -> void:
+	_mouse_pos = cell
+
+
+func set_level_complete_state() -> void:
+	state = SnakeState.LEVEL_COMPLETE
+	prev_segments = segments.duplicate()
+	_sync_visual_transforms(1.0, 0.0)
+	GameManager.game_state_changed.emit("LEVEL_COMPLETE")
+
+
 func set_paused_state(paused: bool) -> void:
-	if state == SnakeState.DEAD:
+	if state == SnakeState.DEAD or state == SnakeState.LEVEL_COMPLETE:
 		return
 	if paused and state != SnakeState.PAUSED:
 		_state_before_pause = state
@@ -125,12 +141,27 @@ func is_paused() -> bool:
 	return state == SnakeState.PAUSED
 
 
+func is_moving() -> bool:
+	return state == SnakeState.MOVING
+
+
+func is_level_complete() -> bool:
+	return state == SnakeState.LEVEL_COMPLETE
+
+
 func get_head_visual_node() -> Node3D:
 	return _head_visual
 
 
+## Dipanggil oleh keyboard, Virtual D-Pad, maupun Swipe Gesture.
+func inject_direction(wanted_dir: Vector2i) -> void:
+	if is_ai_demo or state == SnakeState.DEAD or state == SnakeState.PAUSED or state == SnakeState.LEVEL_COMPLETE:
+		return
+	_enqueue_direction(wanted_dir)
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if state == SnakeState.DEAD or state == SnakeState.PAUSED:
+	if is_ai_demo or state == SnakeState.DEAD or state == SnakeState.PAUSED or state == SnakeState.LEVEL_COMPLETE:
 		return
 
 	if event.is_action_pressed("move_up"):
@@ -149,7 +180,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _enqueue_direction(wanted_dir: Vector2i) -> void:
 	if state == SnakeState.WAITING_FOR_INPUT:
-		# Abaikan arah berlawanan 180 derajat (DIR_LEFT) yang akan menabrak leher di (9, 5)
+		# Abaikan arah mundur 180 derajat ke leher sendiri
 		if wanted_dir + current_dir == Vector2i.ZERO:
 			return
 		if wanted_dir != current_dir:
@@ -178,7 +209,7 @@ func _process(delta: float) -> void:
 	_anim_clock += delta
 	_animate_tongue_3d()
 
-	if state == SnakeState.PAUSED:
+	if state == SnakeState.PAUSED or state == SnakeState.LEVEL_COMPLETE:
 		return
 
 	if state == SnakeState.WAITING_FOR_INPUT:
@@ -202,7 +233,10 @@ func _process(delta: float) -> void:
 func _execute_tick() -> void:
 	prev_segments = segments.duplicate()
 
-	if not dir_queue.is_empty():
+	if is_ai_demo:
+		current_dir = _choose_ai_direction()
+		_target_head_yaw = GameManager.dir_to_yaw(current_dir)
+	elif not dir_queue.is_empty():
 		current_dir = dir_queue.pop_front()
 		_target_head_yaw = GameManager.dir_to_yaw(current_dir)
 
@@ -213,14 +247,17 @@ func _execute_tick() -> void:
 		_trigger_crash("WALL", segments[0])
 		return
 
-	# 2. Cek Tabrakan Rintangan Level (siap untuk Bagian 2)
+	# 2. Cek Tabrakan Rintangan Level 3D
 	if _obstacle_lookup.has(next_head):
 		_trigger_crash("OBSTACLE", next_head)
 		return
 
 	# 3. Cek Tabrakan Tubuh Sendiri
 	var will_eat_apple: bool = (next_head == _food_pos)
-	var check_limit: int = segments.size() if will_eat_apple else (segments.size() - 1)
+	var will_eat_mouse: bool = (_mouse_pos.x >= 0 and next_head == _mouse_pos)
+	var will_grow: bool = will_eat_apple or will_eat_mouse
+
+	var check_limit: int = segments.size() if will_grow else (segments.size() - 1)
 	for i in range(check_limit):
 		if segments[i] == next_head:
 			_trigger_crash("SELF", next_head)
@@ -229,26 +266,80 @@ func _execute_tick() -> void:
 	# 4. Majukan kepala
 	segments.push_front(next_head)
 
-	# 5. Evaluasi makan apel vs geser ekor
-	if will_eat_apple:
-		# Ekor tidak dihapus -> ular memanjang +1 segmen 3D
-		prev_segments.append(prev_segments.back())
-		var new_seg_idx := segments.size() - 1
-		var new_seg_node := ProceduralMeshBuilder.build_snake_segment(active_skin_id, new_seg_idx)
-		new_seg_node.position = GameManager.grid_to_world(prev_segments.back(), BODY_Y_HEIGHT)
-		_visual_container.add_child(new_seg_node)
-		_body_visuals.append(new_seg_node)
-		apple_eaten.emit(next_head)
+	# 5. Evaluasi makan apel / tikus langka vs geser ekor
+	if will_grow:
+		# Pada mode AI Demo, batasi panjang maksimum 16 segmen agar diorama menu selalu lincah
+		if is_ai_demo and segments.size() > 16:
+			segments.pop_back()
+		else:
+			prev_segments.append(prev_segments.back())
+			var new_seg_idx := segments.size() - 1
+			var new_seg_node := ProceduralMeshBuilder.build_snake_segment(active_skin_id, new_seg_idx)
+			new_seg_node.position = GameManager.grid_to_world(prev_segments.back(), BODY_Y_HEIGHT)
+			_visual_container.add_child(new_seg_node)
+			_body_visuals.append(new_seg_node)
+
+		if will_eat_apple:
+			apple_eaten.emit(next_head)
+		if will_eat_mouse:
+			mouse_eaten.emit(next_head)
 	else:
 		segments.pop_back()
 
 
+func _choose_ai_direction() -> Vector2i:
+	var candidates: Array[Vector2i] = [
+		GameManager.DIR_UP,
+		GameManager.DIR_DOWN,
+		GameManager.DIR_LEFT,
+		GameManager.DIR_RIGHT
+	]
+	var head := segments[0]
+	var best_dir := current_dir
+	var best_score := -999999.0
+
+	for dir_opt: Vector2i in candidates:
+		if dir_opt + current_dir == Vector2i.ZERO:
+			continue
+		var nxt := head + dir_opt
+		if not _is_cell_safe_for_ai(nxt):
+			continue
+
+		# Hitung ruang keluar 1 langkah ke depan agar tidak masuk lorong buntu
+		var exits := 0
+		for sub_dir: Vector2i in candidates:
+			if _is_cell_safe_for_ai(nxt + sub_dir):
+				exits += 1
+
+		var dist := absf(float(nxt.x - _food_pos.x)) + absf(float(nxt.y - _food_pos.y))
+		var heuristic := (float(exits) * 14.0) - (dist * 3.0)
+		if dir_opt == current_dir:
+			heuristic += 0.6 # Sedikit preferensi lurus agar gerakan tampak natural
+
+		if heuristic > best_score:
+			best_score = heuristic
+			best_dir = dir_opt
+
+	return best_dir
+
+
+func _is_cell_safe_for_ai(cell: Vector2i) -> bool:
+	if not GameManager.is_inside_grid(cell):
+		return false
+	if _obstacle_lookup.has(cell):
+		return false
+	for i in range(segments.size() - 1):
+		if segments[i] == cell:
+			return false
+	return true
+
+
 func _trigger_crash(reason: String, crash_cell: Vector2i) -> void:
 	state = SnakeState.DEAD
-	# Kembalikan prev_segments agar visual ular berhenti tepat di posisi terakhir yang valid
 	prev_segments = segments.duplicate()
 	_sync_visual_transforms(1.0, 0.0)
-	GameManager.game_state_changed.emit("DEAD")
+	if not is_ai_demo:
+		GameManager.game_state_changed.emit("DEAD")
 	crashed.emit(reason, crash_cell)
 
 
@@ -256,7 +347,6 @@ func _sync_visual_transforms(alpha: float, delta: float) -> void:
 	if _head_visual == null or segments.is_empty() or prev_segments.size() != segments.size():
 		return
 
-	# Interpolasi posisi & rotasi Kepala 3D
 	var head_from := GameManager.grid_to_world(prev_segments[0], HEAD_Y_HEIGHT)
 	var head_to := GameManager.grid_to_world(segments[0], HEAD_Y_HEIGHT)
 	_head_visual.position = head_from.lerp(head_to, alpha)
@@ -268,7 +358,6 @@ func _sync_visual_transforms(alpha: float, delta: float) -> void:
 		_current_head_yaw = _target_head_yaw
 	_head_visual.rotation.y = _current_head_yaw
 
-	# Interpolasi posisi & pengecilan ekor (tail tapering) Segmen Badan 3D
 	var total_count := segments.size()
 	for idx in range(1, total_count):
 		var body_idx := idx - 1
@@ -279,7 +368,6 @@ func _sync_visual_transforms(alpha: float, delta: float) -> void:
 		var seg_to := GameManager.grid_to_world(segments[idx], BODY_Y_HEIGHT)
 		seg_node.position = seg_from.lerp(seg_to, alpha)
 
-		# Mengecil bertahap pada 2 segmen ekor paling belakang (0.80 -> 0.656 -> 0.52m)
 		var factor := 1.0
 		if idx == total_count - 1:
 			factor = 0.65
@@ -287,7 +375,6 @@ func _sync_visual_transforms(alpha: float, delta: float) -> void:
 			factor = 0.82
 		seg_node.scale = Vector3(factor, factor, factor)
 
-		# Arahkan orientasi badan mengikuti segmen di depannya
 		var ahead_pos := _head_visual.position if idx == 1 else _body_visuals[body_idx - 1].position
 		var dir_vec := ahead_pos - seg_node.position
 		if Vector2(dir_vec.x, dir_vec.z).length_squared() > 0.0004:
@@ -304,7 +391,6 @@ func _apply_idle_breathing_pulse() -> void:
 func _animate_tongue_3d() -> void:
 	if _tongue_pivot == null or not is_instance_valid(_tongue_pivot):
 		return
-	# Siklus menjulur cepat 2x setiap 2.2 detik
 	var cycle := fmod(_anim_clock, 2.2)
 	if cycle < 0.36:
 		var flick := absf(sin(cycle * PI * 5.5))
