@@ -100,6 +100,24 @@ func set_bgm_paused(paused: bool) -> void:
 		_bgm_player.stream_paused = paused
 
 
+func is_bgm_muted() -> bool:
+	return bool(SaveManager.data.get("settings", {}).get("bgm_muted", false))
+
+
+func toggle_bgm() -> bool:
+	var next_bgm_mute: bool = not is_bgm_muted()
+	SaveManager.data["settings"]["bgm_muted"] = next_bgm_mute
+	SaveManager.save_game()
+	if _bgm_player != null:
+		if next_bgm_mute:
+			_bgm_player.stop()
+		else:
+			if _streams.has("bgm_loop"):
+				_bgm_player.stream = _streams["bgm_loop"] as AudioStreamWAV
+			_bgm_player.play()
+	return next_bgm_mute
+
+
 func _create_audio_players() -> void:
 	for i in range(SFX_POOL_SIZE):
 		var player := AudioStreamPlayer.new()

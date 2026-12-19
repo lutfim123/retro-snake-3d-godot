@@ -1,27 +1,74 @@
 extends Node
 ## SaveManager.gd
-## Autoload singleton penyimpan data persisten terenkripsi sesuai kontrak PRD_00_Master_Overview.md.
+## Autoload singleton penyimpan data persisten terenkripsi (open_encrypted_with_pass + SHA-256 integrity seal)
+## sesuai kontrak PRD_00_Master_Overview.md, dilengkapi fitur Multi-Profil Lokal (Profil A & Profil B)
+## untuk demo presentasi barter offline di 1 komputer maupun via argumen CLI --profile=B.
 
 signal data_saved
+signal profile_switched(new_slot: String)
 
-const SAVE_PATH: String = "user://snake3d_save.dat"
-const BACKUP_SAVE_PATH: String = "user://snake3d_save.bak"
+const SAVE_PATH_A: String = "user://snake3d_save.dat"
+const BACKUP_PATH_A: String = "user://snake3d_save.bak"
+const SAVE_PATH_B: String = "user://snake3d_save_B.dat"
+const BACKUP_PATH_B: String = "user://snake3d_save_B.bak"
+
 const SAVE_SECRET_KEY: String = "RetroSnake3D_Godot4_OfflineKey_v1!"
 const SAFE_ID_CHARS: String = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
+var active_profile_slot: String = "A"
 var data: Dictionary = {}
 
 
 func _ready() -> void:
+	_detect_cli_profile_override()
 	load_game()
 
 
+func _detect_cli_profile_override() -> void:
+	var all_args: PackedStringArray = OS.get_cmdline_args()
+	all_args.append_array(OS.get_cmdline_user_args())
+	for arg: String in all_args:
+		var upper: String = arg.to_upper()
+		if upper == "--PROFILE=B" or upper == "--PROFILE=2":
+			active_profile_slot = "B"
+			return
+
+
+func _get_active_save_path() -> String:
+	return SAVE_PATH_B if active_profile_slot == "B" else SAVE_PATH_A
+
+
+func _get_active_backup_path() -> String:
+	return BACKUP_PATH_B if active_profile_slot == "B" else BACKUP_PATH_A
+
+
+func switch_profile_slot(slot: String) -> void:
+	var target: String = "B" if slot.to_upper() == "B" else "A"
+	if target == active_profile_slot:
+		return
+	save_game()
+	active_profile_slot = target
+	load_game()
+	profile_switched.emit(active_profile_slot)
+
+
+func toggle_demo_profile_slot() -> String:
+	var next_slot: String = "B" if active_profile_slot == "A" else "A"
+	switch_profile_slot(next_slot)
+	return active_profile_slot
+
+
+func get_player_id() -> String:
+	return str(data.get("player_profile", {}).get("player_id", "SNK-0000-0000"))
+
+
 func _create_default_data() -> Dictionary:
+	var disp_name: String = "Player_B" if active_profile_slot == "B" else "Player_A"
 	return {
 		"version": 1,
 		"player_profile": {
 			"player_id": _generate_player_id(),
-			"display_name": "Player_1",
+			"display_name": disp_name,
 			"created_unix": int(Time.get_unix_time_from_system())
 		},
 		"progression": {
@@ -66,25 +113,32 @@ func _create_default_data() -> Dictionary:
 func _generate_player_id() -> String:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	var part_a := ""
-	var part_b := ""
-	var char_count := SAFE_ID_CHARS.length()
+	var crypto := Crypto.new()
+	var rand_bytes: PackedByteArray = crypto.generate_random_bytes(8)
+	var part_a: String = ""
+	var part_b: String = ""
+	var char_count: int = SAFE_ID_CHARS.length()
 	for i in range(4):
-		part_a += SAFE_ID_CHARS[rng.randi_range(0, char_count - 1)]
-		part_b += SAFE_ID_CHARS[rng.randi_range(0, char_count - 1)]
+		var idx_a: int = (int(rand_bytes[i]) + rng.randi_range(0, 255)) % char_count
+		var idx_b: int = (int(rand_bytes[i + 4]) + rng.randi_range(0, 255)) % char_count
+		part_a += SAFE_ID_CHARS[idx_a]
+		part_b += SAFE_ID_CHARS[idx_b]
 	return "SNK-%s-%s" % [part_a, part_b]
 
 
 func load_game() -> void:
-	var defaults := _create_default_data()
-	if not FileAccess.file_exists(SAVE_PATH):
+	var save_p: String = _get_active_save_path()
+	var bak_p: String = _get_active_backup_path()
+	var defaults: Dictionary = _create_default_data()
+
+	if not FileAccess.file_exists(save_p):
 		data = defaults
 		save_game()
 		return
 
-	var loaded_dict := _read_encrypted_file(SAVE_PATH)
-	if loaded_dict.is_empty() and FileAccess.file_exists(BACKUP_SAVE_PATH):
-		loaded_dict = _read_encrypted_file(BACKUP_SAVE_PATH)
+	var loaded_dict: Dictionary = _read_encrypted_file(save_p)
+	if loaded_dict.is_empty() and FileAccess.file_exists(bak_p):
+		loaded_dict = _read_encrypted_file(bak_p)
 
 	if loaded_dict.is_empty():
 		data = defaults
@@ -100,19 +154,22 @@ func save_game() -> void:
 	if data.is_empty():
 		data = _create_default_data()
 
-	var payload_copy := data.duplicate(true)
+	var save_p: String = _get_active_save_path()
+	var bak_p: String = _get_active_backup_path()
+
+	var payload_copy: Dictionary = data.duplicate(true)
 	payload_copy.erase("integrity_hash")
-	var raw_json := JSON.stringify(payload_copy)
-	var seal := (raw_json + SAVE_SECRET_KEY).sha256_text()
+	var raw_json: String = JSON.stringify(payload_copy)
+	var seal: String = (raw_json + SAVE_SECRET_KEY).sha256_text()
 	payload_copy["integrity_hash"] = seal
 
-	var final_json := JSON.stringify(payload_copy)
-	var file := FileAccess.open_encrypted_with_pass(SAVE_PATH, FileAccess.WRITE, SAVE_SECRET_KEY)
+	var final_json: String = JSON.stringify(payload_copy)
+	var file := FileAccess.open_encrypted_with_pass(save_p, FileAccess.WRITE, SAVE_SECRET_KEY)
 	if file != null:
 		file.store_string(final_json)
 		file.close()
 
-	var backup := FileAccess.open_encrypted_with_pass(BACKUP_SAVE_PATH, FileAccess.WRITE, SAVE_SECRET_KEY)
+	var backup := FileAccess.open_encrypted_with_pass(bak_p, FileAccess.WRITE, SAVE_SECRET_KEY)
 	if backup != null:
 		backup.store_string(final_json)
 		backup.close()
@@ -124,7 +181,7 @@ func _read_encrypted_file(path: String) -> Dictionary:
 	var file := FileAccess.open_encrypted_with_pass(path, FileAccess.READ, SAVE_SECRET_KEY)
 	if file == null:
 		return {}
-	var text := file.get_as_text()
+	var text: String = file.get_as_text()
 	file.close()
 	if text.is_empty():
 		return {}
@@ -134,11 +191,11 @@ func _read_encrypted_file(path: String) -> Dictionary:
 		return {}
 
 	var dict_data: Dictionary = parsed
-	var stored_hash := str(dict_data.get("integrity_hash", ""))
+	var stored_hash: String = str(dict_data.get("integrity_hash", ""))
 	if not stored_hash.is_empty():
-		var check_copy := dict_data.duplicate(true)
+		var check_copy: Dictionary = dict_data.duplicate(true)
 		check_copy.erase("integrity_hash")
-		var expected_hash := (JSON.stringify(check_copy) + SAVE_SECRET_KEY).sha256_text()
+		var expected_hash: String = (JSON.stringify(check_copy) + SAVE_SECRET_KEY).sha256_text()
 		if stored_hash != expected_hash:
 			return {}
 
@@ -147,12 +204,12 @@ func _read_encrypted_file(path: String) -> Dictionary:
 
 
 func _merge_defaults(defaults: Dictionary, loaded: Dictionary) -> Dictionary:
-	var result := defaults.duplicate(true)
-	for key in loaded.keys():
-		if result.has(key) and typeof(result[key]) == TYPE_DICTIONARY and typeof(loaded[key]) == TYPE_DICTIONARY:
-			result[key] = _merge_defaults(result[key], loaded[key])
+	var result: Dictionary = defaults.duplicate(true)
+	for key_var in loaded.keys():
+		if result.has(key_var) and typeof(result[key_var]) == TYPE_DICTIONARY and typeof(loaded[key_var]) == TYPE_DICTIONARY:
+			result[key_var] = _merge_defaults(result[key_var] as Dictionary, loaded[key_var] as Dictionary)
 		else:
-			result[key] = loaded[key]
+			result[key_var] = loaded[key_var]
 	return result
 
 
@@ -161,15 +218,15 @@ func get_high_score() -> int:
 
 
 func update_high_score(new_score: int, level_idx: int = 1) -> bool:
-	var is_new_record := false
-	var current_global := get_high_score()
+	var is_new_record: bool = false
+	var current_global: int = get_high_score()
 	if new_score > current_global:
 		data["progression"]["high_score"] = new_score
 		is_new_record = true
 
-	var level_key := str(level_idx)
+	var level_key: String = str(level_idx)
 	var level_scores: Dictionary = data["progression"]["level_high_scores"]
-	var current_level_best := int(level_scores.get(level_key, 0))
+	var current_level_best: int = int(level_scores.get(level_key, 0))
 	if new_score > current_level_best:
 		level_scores[level_key] = new_score
 
@@ -196,8 +253,8 @@ func get_unlocked_level() -> int:
 
 
 func unlock_level(level_num: int) -> bool:
-	var clamped := clampi(level_num, 1, 3)
-	var current_unlocked := get_unlocked_level()
+	var clamped: int = clampi(level_num, 1, 3)
+	var current_unlocked: int = get_unlocked_level()
 	if clamped > current_unlocked:
 		data["progression"]["unlocked_level"] = clamped
 		save_game()

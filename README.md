@@ -1,119 +1,57 @@
 # Retro Snake 3D: Wager & Scales
+**Tugas Mata Kuliah Game Development — Godot Engine 4.x (100% Murni 3D)**
 
-Game **Snake 3D** bergaya klasik Nokia yang dikembangkan menggunakan **Godot Engine 4** (**100% Murni 3D — `Node3D`, GDScript 2.0**) untuk tugas mata kuliah **Game Development**. Proyek ini mengadaptasi mekanik klasik Snake ke dalam ruang diorama 3D dengan tambahan sistem ekonomi *Snake Coins* (murni dari gameplay), fitur taruhan (*Pre-Run Wager* & *3D Arcade Casino Lounge*), **Mesin Kapsul Gacha 3D** (*pure local RNG*), serta protokol **tukar skin offline tanpa koneksi internet dan tanpa server aktif** berbasis kriptografi `HMAC-SHA256`.
-
----
-
-## Status Progres Saat Ini
-
-- [x] **Dokumen Perencanaan (PRD Lengkap 5 Bagian)** — Selesai
-- [x] **Bagian 1: Core 3D Snake & Diorama Arena** — Selesai & dapat dimainkan di Godot 4
-- [x] **Bagian 2: 3 Level Progresif (*Classic, Tunnels, Labyrinth*), Rintangan 3D, *Event Tikus Langka 3D*, Main Menu Diorama 3D & Audio Prosedural** — Selesai & dapat dimainkan di Godot 4
-- [x] **Bagian 3: Ekonomi *Snake Coins*, *Pre-Run Wager* & *3D Arcade Casino Lounge*** — Selesai & dapat dimainkan di Godot 4
-- [x] **Bagian 4: Mesin Kapsul Gacha 3D (*Pure RNG*), Katalog 16 Skin 3D & Podium *Skin Locker 3D*** — Selesai & dapat dimainkan di Godot 4
-- [ ] **Bagian 5:** Protokol Tukar Skin Offline (`HMAC-SHA256`), Enkripsi Save Anti-Cheat & Polish Akhir
+Evolusi penuh ke ruang **Diorama 3D** dari game klasik **Ular Nokia (*Retro Snake*)**, menggabungkan mekanik 3 level bertahap dengan siklus ekonomi tertutup (*Play-to-Gacha*), simulasi taruhan berisiko tinggi (*Pre-Run Wager* & *3D Arcade Casino Lounge*), *Mesin Kapsul Gacha 3D* (100% Murni RNG tanpa server), koleksi **16 Skin Ular 3D** ber-shader & partikel jejak, serta **Pertukaran / Barter Skin ke Teman 100% Offline Tanpa Internet & Tanpa Server** menggunakan tanda tangan kriptografi **`HMAC-SHA256`**.
 
 ---
 
-## Daftar Dokumen PRD
+## Fitur Utama
 
-Proyek dipecah menjadi 1 dokumen induk dan 5 bagian modular agar pengerjaan tetap terstruktur:
+1. **Arena Diorama Snake 3D & 3 Level Terkunci (*Strict Level Locking*)**
+   * **Level 1 (`CLASSIC`)**: Arena terbuka 3D (Target 8 EXP untuk membuka Level 2).
+   * **Level 2 (`TUNNELS`)**: 4 dinding pembagi lorong sempit 3D beranimasi (Target 10 EXP untuk membuka Level 3).
+   * **Level 3 (`LABYRINTH`)**: 4 siku labirin L-shape 3D + pilar monolit bercahaya pusat (*Endless Master Mode*).
+   * **3 Mode Kamera Perspektif 3D (`Tombol C`)**: *Angled Diorama 3D*, *Tactical Overhead 3D*, dan *Dynamic Chase Action 3D*.
+   * **Special Event: Tikus Langka Emas 3D**: Muncul berkala dengan hitung mundur 8 detik, berkedip cepat pada 3 detik terakhir, memberikan `+50 Skor`, `+2 EXP`, dan jackpot *Snake Coins*.
 
-| Dokumen | Fokus Utama |
-| :--- | :--- |
-| [PRD_00_Master_Overview.md](PRD_00_Master_Overview.md) | Visi proyek, transformasi 2D ke 3D, kontrak arsitektur folder/Autoload, dan skema save terenkripsi. |
-| [PRD_Bagian_1_Core_3D_Snake_dan_Arena.md](PRD_Bagian_1_Core_3D_Snake_dan_Arena.md) | Setup Godot 4, arena diorama 3D (`MultiMeshInstance3D`), 3 mode `Camera3D`, dan mekanik ular 3D berbasis `Array[Vector2i]`. |
-| [PRD_Bagian_2_Progresi_Level_Event_dan_UI_3D.md](PRD_Bagian_2_Progresi_Level_Event_dan_UI_3D.md) | Sistem 3 level terkunci (*Strict Level Locking*), rintangan 3D, *EXP Bar*, *Event Tikus Langka 3D*, Main Menu 3D, dan audio prosedural. |
-| [PRD_Bagian_3_Ekonomi_dan_Sistem_Judi_Arcade.md](PRD_Bagian_3_Ekonomi_dan_Sistem_Judi_Arcade.md) | Ekonomi *Snake Coins* murni dari gameplay, taruhan tantangan (*Pre-Run Wager*), serta *3D Slot Machine* & *Double-or-Nothing Coin Flip 3D*. |
-| [PRD_Bagian_4_Mesin_Gacha_3D_dan_Sistem_Skin.md](PRD_Bagian_4_Mesin_Gacha_3D_dan_Sistem_Skin.md) | Mesin Kapsul Gacha 3D (*Pure RNG*), katalog 16 skin ular 3D lengkap dengan shader & `GPUParticles3D`, dan *Skin Locker 3D*. |
-| [PRD_Bagian_5_Offline_Trade_Kriptografi_dan_Polish.md](PRD_Bagian_5_Offline_Trade_Kriptografi_dan_Polish.md) | Protokol tukar/barter skin offline tanpa server (`HMAC-SHA256`), file `.snktrade`, mode demo 2 profil, & polish export. |
+2. **Ekonomi Modal Gameplay & Fitur Taruhan ("Judi" Simulasi Arcade 3D)**
+   * **100% Modal dari Bermain**: *Snake Coins (`🪙`)* dikumpulkan dari makan apel, *streak* kelipatan 5 apel, menangkap *Tikus Langka 3D*, menamatkan level, dan mencetak rekor baru.
+   * **Pre-Run High-Stakes Wager**: Pasang kontrak taruhan nyawa (*Perunggu, Perak, atau Daredevil 3.5x All-In*) sebelum bermain Snake 3D.
+   * **3D Arcade Casino Lounge**:
+     * **Meja 1 — `3D Viper Slot Machine`**: 3 roda silinder 3D berputar fisik dengan 5 simbol relief 3D & tuas tarik 3D (Jackpot Mahkota 25x).
+     * **Meja 2 — `3D Double-or-Nothing Coin Flip`**: Koin medali 2 sisi 3D melambung parabola dengan *greedy streak* hingga `32x` lipat + kejadian langka `3%` Koin Berdiri Tegak (`10x` instan).
 
----
+3. **Mesin Kapsul Gacha 3D (100% Murni RNG) & Podium Koleksi 16 Skin 3D**
+   * Undian lokal murni tanpa server & tanpa *pity*: **Common (`55%`)**, **Rare (`27%`)**, **Epic (`13%`)**, **Legendary (`4.5%`)**, dan **Mythic (`0.5%`)**.
+   * **16 Model Ular 3D Unik**: Variasi bentuk segmen, 8 aksesoris kepala 3D (*Mahkota Raja, Tanduk Naga Giok, Cyber Visor, Sayap Seraph, Void Halo, Antena Nokia 3310*), 4 *Spatial Shader* (*Magma, Hologram Scanline, Astral Void, Prismatic Rainbow*), dan 8 jejak `GPUParticles3D`.
+   * **3D Turntable Skin Locker**: Putar podium 360° dengan mouse drag, zoom dengan scroll wheel, pakai skin, atau lebur duplikat (`stok >= 2`).
 
-## Cara Menjalankan Proyek (Godot Engine 4)
-
-1. Pastikan sudah terpasang **Godot Engine 4.x** (dikembangkan/diuji pada Godot 4).
-2. Clone repository ini:
-   ```bash
-   git clone https://github.com/lutfim123/retro-snake-3d-godot.git
-   cd retro-snake-3d-godot
-   ```
-3. Buka **Godot Project Manager** -> klik **Import** -> arahkan ke file `project.godot`.
-4. Tekan **`F5`** (atau tombol **Play**) untuk menjalankan scene utama saat ini (`MainMenu3D.tscn`).
-
----
-
-## Kontrol Permainan
-
-| Tombol | Aksi |
-| :--- | :--- |
-| `W` / `A` / `S` / `D` atau `Arrow Keys` | Menggerakkan & membelokkan ular 3D |
-| `C` | Ganti sudut pandang `Camera3D` (*Angled 3D*, *Overhead 3D*, *Chase 3D*) |
-| `P` atau `Esc` | Jeda / Lanjutkan permainan (*Pause*) |
-| `F` atau `F11` | Beralih mode *Fullscreen* / *Windowed* |
-| `M` | *Mute* / *Unmute* audio |
-| `Space` atau `Enter` | Mulai ulang saat *Game Over* / konfirmasi |
+4. **Tukar / Barter Skin ke Teman 100% Offline Tanpa Internet & Tanpa Server**
+   * Menggunakan paket biner `18-Byte` (`29 karakter` Base32 tanpa karakter ambigu `I, O, 1, 0`) yang ditandatangani dengan **`HMAC-SHA256`** terikat `Player ID` tujuan dan `TradeNonce` 32-bit unik (anti-manipulasi & anti-klaim ulang).
+   * Mendukung **Kirim Langsung 1 Arah (`GFT-...`)** maupun **Barter 1-Lawan-1 Aman via Escrow (`OFR-...` -> `ACK-...` / `REJ-...`)**, lengkap dengan **Kartu Tiket Matriks QR 16x16** dan ekspor/impor file **`.snktrade`**.
 
 ---
 
-## Struktur Folder Proyek
+## Panduan Demo Barter Offline Saat Presentasi Kuliah (Mode Airplane / Tanpa Wi-Fi)
 
-```text
-.
-├── project.godot                     # Konfigurasi Godot 4, InputMap & Autoload
-├── icon.svg                          # Ikon aplikasi proyek
-├── autoload/
-│   ├── AudioManager.gd               # Synthesizer SFX/chiptune prosedural (AudioStreamWAV)
-│   ├── EconomyManager.gd             # Ekonomi Snake Coins, reward & logika kontrak taruhan
-│   ├── GameManager.gd                # Konstanta Grid 3D, konfigurasi level, skor & kontrol window
-│   ├── InventoryManager.gd           # Kepemilikan skin, equip aktif, salvage & pure gacha RNG
-│   ├── SaveManager.gd                # Penyimpanan lokal terenkripsi & integrity hash
-│   └── SkinRegistry.gd               # Database 16 skin 3D, bobot rarity & palet visual
-├── scenes/
-│   ├── main_menu/
-│   │   └── MainMenu3D.tscn / .gd     # Main menu diorama 3D live & pemilih level
-│   ├── casino/
-│   │   └── CasinoLounge3D.tscn / .gd # Ruang kasino arcade 3D (Slot 3D & Coin Flip 3D)
-│   ├── gacha/
-│   │   └── GachaMachine3D.tscn / .gd # Mesin kapsul Gacha 3D & animasi reveal rarity
-│   ├── inventory_trade/
-│   │   └── SkinLocker3D.tscn / .gd   # Podium putar 3D preview 16 skin & manajemen koleksi
-│   └── gameplay/
-│       ├── ArenaCamera3D.gd          # 3 preset Camera3D + efek 3D Camera Shake
-│       ├── PlayArena3D.tscn / .gd    # Diorama arena 3D, lighting, dinding & apel 3D
-│       ├── Snake3D.tscn / .gd        # State machine ular, Direction Queue & interpolasi 3D
-│       └── HUD.tscn / .gd            # Overlay skor, prompt start, pause & Game Over
-└── scripts/
-    └── utils/
-        └── ProceduralMeshBuilder.gd  # Pembangun mesh 3D ular, apel & partikel 3D
-```
+Anda dapat mendemokan pertukaran skin tanpa internet di depan dosen dengan **dua cara**:
+
+* **Cara A — 1 Jendela (Tombol Switcher Profil Demo):**
+  1. Matikan Wi-Fi laptop (*Airplane Mode*).
+  2. Buka menu **`🔄 TUKAR SKIN OFFLINE 3D`**. Klik **`[ 👥 DEMO KULIAH: GANTI KE PROFIL B ]`**, lalu klik **`[ 📋 SALIN ID SAYA ]`** untuk menyalin `Player ID` Profil B.
+  3. Klik kembali **`GANTI KE PROFIL A`**, pilih skin yang ingin dikirim/dibarter, tempelkan `Player ID` Profil B, dan buat kode paket (`GFT-...` atau `OFR-...`). Salin kode atau simpan file `.snktrade`.
+  4. Beralih ke **Profil B**, buka tab **3. Klaim Kode / File `.snktrade`**, tempelkan kode tersebut, dan saksikan verifikasi `HMAC-SHA256` serta animasi **Portal Teleportasi 3D** memindahkan skin ke Profil B!
+* **Cara B — 2 Jendela `.exe` Berdampingan di 1 Layar:**
+  Jalankan jendela pertama secara normal (Profil A), dan jalankan jendela kedua dengan argumen baris perintah:
+  ```powershell
+  .\RetroSnake3D.exe --profile=B
+  ```
 
 ---
 
-## Riwayat Versi (Git Tags)
+## Cara Export Menjadi `.exe` Windows di Godot 4
 
-Setiap milestone proyek ditandai dengan *Git Tag* sehingga siapa pun dapat mengunduh atau berpindah ke versi tertentu kapan saja:
-
-| Tag | Deskripsi |
-| :--- | :--- |
-| `v0.1-bagian1` | Core 3D Snake & Diorama Arena |
-| `v0.2-bagian2` | 3 Level Progresif, Event Tikus Langka 3D, Main Menu 3D & Audio Prosedural |
-| `v0.3-bagian3` | Ekonomi *Snake Coins*, *Pre-Run Wager* & *3D Arcade Casino Lounge* |
-| `v0.4-bagian4` | Mesin Kapsul Gacha 3D (*Pure RNG*), Katalog 16 Skin 3D & Podium *Skin Locker 3D* |
-
-Untuk berpindah ke versi tertentu melalui terminal:
-```bash
-git fetch --tags
-git checkout v0.2-bagian2   # Contoh kembali ke versi Bagian 2
-git checkout main           # Kembali ke versi terbaru
-```
-
----
-
-## Panduan Kolaborasi Kelompok (Melanjutkan Bagian 5)
-
-Untuk teman sekelompok yang ingin melanjutkan pengembangan fitur berikutnya secara bertahap:
-1. Selalu tarik pembaruan terbaru terlebih dahulu (`git pull origin main`).
-2. Baca dokumen [PRD_00_Master_Overview.md](PRD_00_Master_Overview.md) untuk memahami kontrak nama Autoload dan struktur save data.
-3. Lanjutkan tahap akhir **Bagian 5** (Protokol Tukar Skin Offline `HMAC-SHA256`, Enkripsi Save Anti-Cheat & Polish Akhir) sesuai `PRD_Bagian_5_Offline_Trade_Kriptografi_dan_Polish.md`.
-4. Pastikan tidak pernah menambahkan folder `.godot/` ke dalam commit (sudah otomatis dikecualikan oleh `.gitignore`).
+1. Buka proyek di **Godot Engine 4.x**.
+2. Buka menu **Project -> Export...** -> klik **Add... -> Windows Desktop**.
+3. Pastikan *Export Template* versi Godot Anda sudah terpasang (*Editor -> Manage Export Templates*).
+4. Klik **Export Project...**, matikan centang *Export With Debug* jika ingin rilis bersih, lalu simpan sebagai `RetroSnake3D.exe`.

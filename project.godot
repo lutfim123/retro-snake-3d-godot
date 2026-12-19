@@ -24,6 +24,7 @@ AudioManager="*res://autoload/AudioManager.gd"
 EconomyManager="*res://autoload/EconomyManager.gd"
 SkinRegistry="*res://autoload/SkinRegistry.gd"
 InventoryManager="*res://autoload/InventoryManager.gd"
+OfflineTradeManager="*res://autoload/OfflineTradeManager.gd"
 
 [display]
 

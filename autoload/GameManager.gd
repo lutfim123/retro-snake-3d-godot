@@ -9,12 +9,14 @@ signal camera_mode_changed(mode_name: String)
 signal mute_toggled(is_muted: bool)
 signal fullscreen_toggled(is_fullscreen: bool)
 signal rare_mouse_caught(level: int)
+signal graphics_quality_changed(quality: String)
 
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/main_menu/MainMenu3D.tscn"
 const PLAY_ARENA_SCENE_PATH: String = "res://scenes/gameplay/PlayArena3D.tscn"
 const CASINO_LOUNGE_SCENE_PATH: String = "res://scenes/casino/CasinoLounge3D.tscn"
 const GACHA_MACHINE_SCENE_PATH: String = "res://scenes/gacha/GachaMachine3D.tscn"
 const SKIN_LOCKER_SCENE_PATH: String = "res://scenes/inventory_trade/SkinLocker3D.tscn"
+const OFFLINE_TRADE_SCENE_PATH: String = "res://scenes/inventory_trade/OfflineTradeUI.tscn"
 
 # Dimensi Arena Grid 3D (Sumbu X = Kolom 0..29, Sumbu Z = Baris 0..19)
 const GRID_COLS: int = 30
@@ -48,6 +50,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_input_actions()
 	_apply_initial_settings()
+	get_tree().node_added.connect(_on_scene_node_added_apply_graphics)
 
 
 func _ensure_input_actions() -> void:
@@ -91,6 +94,9 @@ func _apply_initial_settings() -> void:
 	var want_fs := bool(settings.get("fullscreen", false))
 	if want_fs:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+	var gfx_q: String = str(settings.get("graphics_quality", "high"))
+	set_graphics_quality(gfx_q, false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -220,6 +226,68 @@ func go_to_gacha_machine() -> void:
 
 func go_to_skin_locker() -> void:
 	get_tree().change_scene_to_file(SKIN_LOCKER_SCENE_PATH)
+
+
+func go_to_offline_trade() -> void:
+	get_tree().change_scene_to_file(OFFLINE_TRADE_SCENE_PATH)
+
+
+func get_graphics_quality() -> String:
+	return str(SaveManager.data.get("settings", {}).get("graphics_quality", "high")).to_lower()
+
+
+func set_graphics_quality(preset: String, save_now: bool = true) -> void:
+	var q: String = preset.to_lower()
+	if q != "low" and q != "medium" and q != "high":
+		q = "high"
+
+	SaveManager.data["settings"]["graphics_quality"] = q
+	if save_now:
+		SaveManager.save_game()
+
+	var vp := get_viewport()
+	if vp != null:
+		match q:
+			"low":
+				vp.msaa_3d = Viewport.MSAA_DISABLED
+			"medium":
+				vp.msaa_3d = Viewport.MSAA_2X
+			_:
+				vp.msaa_3d = Viewport.MSAA_4X
+
+	_apply_quality_to_tree_recursive(get_tree().root, q)
+	graphics_quality_changed.emit(q)
+
+
+func _on_scene_node_added_apply_graphics(n: Node) -> void:
+	if n is WorldEnvironment or n is DirectionalLight3D or n is SpotLight3D:
+		_apply_quality_to_single_node(n, get_graphics_quality())
+
+
+func _apply_quality_to_tree_recursive(n: Node, q: String) -> void:
+	if n == null:
+		return
+	_apply_quality_to_single_node(n, q)
+	for c in n.get_children():
+		_apply_quality_to_tree_recursive(c, q)
+
+
+func _apply_quality_to_single_node(n: Node, q: String) -> void:
+	if n is WorldEnvironment:
+		var we := n as WorldEnvironment
+		if we.environment != null:
+			we.environment.glow_enabled = (q != "low")
+			if q == "medium":
+				we.environment.glow_intensity = 0.45
+			elif q == "high":
+				we.environment.glow_intensity = 0.70
+	elif n is DirectionalLight3D:
+		var dl := n as DirectionalLight3D
+		if dl.name != "RimFillLight3D" and dl.light_energy > 0.6:
+			dl.shadow_enabled = (q != "low")
+	elif n is SpotLight3D:
+		var sl := n as SpotLight3D
+		sl.shadow_enabled = (q == "high")
 
 
 ## Mengonversi petak Grid (X, Z) menjadi posisi dunia 3D dengan pusat arena tepat di (0, y_pos, 0).

@@ -27,9 +27,16 @@ var _anim_clock: float = 0.0
 var _rng := RandomNumberGenerator.new()
 
 # Referensi UI Utama
+var _pid_badge_label: Label
 var _coins_badge_label: Label
+var _high_score_header_label: Label
 var _fs_btn: Button
 var _mute_btn: Button
+var _settings_modal: Control
+var _settings_pid_label: Label
+var _settings_profile_btn: Button
+var _settings_bgm_btn: Button
+var _gfx_buttons: Dictionary = {}
 var _selector_card: Control
 var _selector_card_panel: PanelContainer
 var _level_title_label: Label
@@ -76,6 +83,13 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _settings_modal != null and _settings_modal.visible:
+		if event.is_action_pressed("toggle_pause"):
+			AudioManager.play_click()
+			_settings_modal.visible = false
+			get_viewport().set_input_as_handled()
+		return
+
 	if _wager_modal != null and _wager_modal.visible:
 		if event.is_action_pressed("toggle_pause"):
 			AudioManager.play_click()
@@ -381,7 +395,9 @@ func _connect_signals() -> void:
 
 	GameManager.fullscreen_toggled.connect(_on_fullscreen_toggled)
 	GameManager.mute_toggled.connect(_on_mute_toggled)
+	GameManager.graphics_quality_changed.connect(func(_q: String) -> void: _refresh_settings_modal_ui())
 	EconomyManager.coins_changed.connect(func(_bal: int, _d: int) -> void: _refresh_coins_display())
+	SaveManager.profile_switched.connect(func(_slot: String) -> void: _on_profile_switched_refresh())
 
 
 func _setup_environment_3d() -> void:
@@ -554,10 +570,11 @@ func _build_menu_ui() -> void:
 	top_bar.add_theme_constant_override("separation", 10)
 	root.add_child(top_bar)
 
-	var pid := str(SaveManager.data.get("player_profile", {}).get("player_id", "SNK-0000-0000"))
+	var pid: String = SaveManager.get_player_id()
 	var pid_badge := PanelContainer.new()
 	pid_badge.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.12, 0.06, 0.88), Color("#5d7349"), 1))
-	pid_badge.add_child(_make_label("ID: %s" % pid, 13, Color("#9eb382")))
+	_pid_badge_label = _make_label("PROFIL %s | ID: %s" % [SaveManager.active_profile_slot, pid], 13, Color("#9eb382"))
+	pid_badge.add_child(_pid_badge_label)
 	top_bar.add_child(pid_badge)
 
 	var coin_badge := PanelContainer.new()
@@ -569,6 +586,14 @@ func _build_menu_ui() -> void:
 	var top_spacer := Control.new()
 	top_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_bar.add_child(top_spacer)
+
+	var settings_btn := _make_button("[ ⚙️ PENGATURAN ]", 13)
+	settings_btn.pressed.connect(func() -> void:
+		AudioManager.play_click()
+		_refresh_settings_modal_ui()
+		_settings_modal.visible = true
+	)
+	top_bar.add_child(settings_btn)
 
 	_fs_btn = _make_button("[F] FULLSCREEN" if not GameManager.is_fullscreen() else "[F] WINDOWED", 13)
 	_fs_btn.pressed.connect(func() -> void:
@@ -609,9 +634,9 @@ func _build_menu_ui() -> void:
 	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header_vbox.add_child(sub_lbl)
 
-	var hs_lbl := _make_label("★ HIGH SCORE : %04d ★" % SaveManager.get_high_score(), 18, Color("#ffd56b"))
-	hs_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	header_vbox.add_child(hs_lbl)
+	_high_score_header_label = _make_label("★ HIGH SCORE : %04d ★" % SaveManager.get_high_score(), 18, Color("#ffd56b"))
+	_high_score_header_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	header_vbox.add_child(_high_score_header_label)
 
 	_selector_card = Control.new()
 	_selector_card.custom_minimum_size = Vector2(650.0, 118.0)
@@ -706,8 +731,13 @@ func _build_menu_ui() -> void:
 	)
 	hub_hbox.add_child(btn_locker)
 
-	var btn_trade := _make_button("🔄 TUKAR SKIN OFFLINE", 13)
-	btn_trade.pressed.connect(func() -> void: _show_upcoming_feature_toast("Tukar Skin Offline Kriptografi", 5))
+	var btn_trade := _make_button("🔄 TUKAR SKIN OFFLINE 3D", 13)
+	btn_trade.add_theme_stylebox_override("normal", _make_panel_style(Color(0.08, 0.20, 0.24, 0.95), Color("#63e6be"), 2))
+	btn_trade.add_theme_color_override("font_color", Color("#c3fae8"))
+	btn_trade.pressed.connect(func() -> void:
+		AudioManager.play_click()
+		GameManager.go_to_offline_trade()
+	)
 	hub_hbox.add_child(btn_trade)
 
 	_toast_panel = PanelContainer.new()
@@ -739,8 +769,9 @@ func _build_menu_ui() -> void:
 	controls_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	footer_panel.add_child(controls_lbl)
 
-	# --- MODAL PEMILIHAN PRE-RUN WAGER ---
+	# --- MODAL PEMILIHAN PRE-RUN WAGER & PENGATURAN ---
 	_build_pre_run_wager_modal(root)
+	_build_settings_modal(root)
 
 
 func _build_pre_run_wager_modal(root: Control) -> void:
@@ -855,6 +886,161 @@ func _build_pre_run_wager_modal(root: Control) -> void:
 		_wager_modal.visible = false
 	)
 	bottom_btns.add_child(cancel_btn)
+
+
+func _build_settings_modal(root: Control) -> void:
+	_settings_modal = ColorRect.new()
+	_settings_modal.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_settings_modal.color = Color(0.03, 0.05, 0.02, 0.80)
+	_settings_modal.visible = false
+	root.add_child(_settings_modal)
+
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	card.grow_vertical = Control.GROW_DIRECTION_BOTH
+	card.custom_minimum_size = Vector2(640.0, 420.0)
+	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.07, 0.11, 0.06, 0.98), Color("#9eb382"), 3))
+	_settings_modal.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 14)
+	card.add_child(vb)
+
+	var title := _make_label("⚙️ PENGATURAN GRAFIS 3D, AUDIO & PROFIL LOKAL", 20, Color("#ffe066"))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(title)
+
+	# Kualitas Grafis 3D
+	var gfx_row := HBoxContainer.new()
+	gfx_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	gfx_row.add_theme_constant_override("separation", 10)
+	vb.add_child(gfx_row)
+
+	gfx_row.add_child(_make_label("KUALITAS GRAFIS 3D:", 14, Color("#d8ebb8")))
+	var presets: Array[String] = ["low", "medium", "high"]
+	var labels_map: Dictionary = {
+		"low": "LOW (Ringan)",
+		"medium": "MEDIUM (Standar)",
+		"high": "HIGH (Shadow + Glow 4x)"
+	}
+	_gfx_buttons.clear()
+	for q_key: String in presets:
+		var qb := _make_button(str(labels_map[q_key]), 13)
+		var captured_q: String = q_key
+		qb.pressed.connect(func() -> void:
+			AudioManager.play_click()
+			GameManager.set_graphics_quality(captured_q, true)
+			_refresh_settings_modal_ui()
+		)
+		gfx_row.add_child(qb)
+		_gfx_buttons[q_key] = qb
+
+	# Audio BGM & Fullscreen
+	var aud_row := HBoxContainer.new()
+	aud_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	aud_row.add_theme_constant_override("separation", 12)
+	vb.add_child(aud_row)
+
+	_settings_bgm_btn = _make_button("🎵 MUSIK BGM: ON", 13)
+	_settings_bgm_btn.pressed.connect(func() -> void:
+		AudioManager.toggle_bgm()
+		AudioManager.play_click()
+		_refresh_settings_modal_ui()
+	)
+	aud_row.add_child(_settings_bgm_btn)
+
+	var sfx_set_btn := _make_button("🔊 TOGGLE SFX (M)", 13)
+	sfx_set_btn.pressed.connect(func() -> void:
+		GameManager.toggle_mute()
+		_refresh_settings_modal_ui()
+	)
+	aud_row.add_child(sfx_set_btn)
+
+	var fs_set_btn := _make_button("🖥️ TOGGLE FULLSCREEN (F)", 13)
+	fs_set_btn.pressed.connect(func() -> void:
+		AudioManager.play_click()
+		GameManager.toggle_fullscreen()
+		_refresh_settings_modal_ui()
+	)
+	aud_row.add_child(fs_set_btn)
+
+	# Panel Profil & Mode Demo Presentasi Kuliah
+	var prof_card := PanelContainer.new()
+	prof_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.10, 0.16, 0.10, 0.92), Color("#ffd43b"), 1))
+	vb.add_child(prof_card)
+
+	var prof_vb := VBoxContainer.new()
+	prof_vb.add_theme_constant_override("separation", 8)
+	prof_card.add_child(prof_vb)
+
+	_settings_pid_label = _make_label("", 14, Color("#ffe066"))
+	_settings_pid_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prof_vb.add_child(_settings_pid_label)
+
+	var prof_btns := HBoxContainer.new()
+	prof_btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	prof_btns.add_theme_constant_override("separation", 10)
+	prof_vb.add_child(prof_btns)
+
+	var cp_id_btn := _make_button("[ 📋 SALIN PLAYER ID ]", 13)
+	cp_id_btn.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(SaveManager.get_player_id())
+		AudioManager.play_coin_pickup()
+	)
+	prof_btns.add_child(cp_id_btn)
+
+	_settings_profile_btn = _make_button("[ 👥 GANTI PROFIL LOKAL (A <-> B) ]", 13)
+	_settings_profile_btn.pressed.connect(func() -> void:
+		SaveManager.toggle_demo_profile_slot()
+		AudioManager.play_coin_pickup()
+		_refresh_settings_modal_ui()
+	)
+	prof_btns.add_child(_settings_profile_btn)
+
+	var hint_cli := _make_label("Tip Presentasi 2 Jendela Offline: Jalankan .exe kedua dengan argumen --profile=B (Wi-Fi Mati / Airplane Mode).", 11, Color("#9eb382"))
+	hint_cli.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prof_vb.add_child(hint_cli)
+
+	var close_btn := _make_button("[ TUTUP PENGATURAN (ESC) ]", 14)
+	close_btn.custom_minimum_size = Vector2(260.0, 42.0)
+	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	close_btn.pressed.connect(func() -> void:
+		AudioManager.play_click()
+		_settings_modal.visible = false
+	)
+	vb.add_child(close_btn)
+
+
+func _refresh_settings_modal_ui() -> void:
+	if _settings_modal == null:
+		return
+	var cur_q: String = GameManager.get_graphics_quality()
+	for k_var in _gfx_buttons.keys():
+		var k: String = str(k_var)
+		var b: Button = _gfx_buttons[k] as Button
+		var active: bool = (k == cur_q)
+		var bc: Color = Color("#ffd43b") if active else Color("#5e754b")
+		var bg: Color = Color(0.22, 0.32, 0.15, 0.98) if active else Color(0.12, 0.18, 0.10, 0.90)
+		b.add_theme_stylebox_override("normal", _make_panel_style(bg, bc, 2 if active else 1))
+
+	_settings_bgm_btn.text = "🎵 MUSIK BGM: OFF" if AudioManager.is_bgm_muted() else "🎵 MUSIK BGM: ON"
+	var slot: String = SaveManager.active_profile_slot
+	var other: String = "B" if slot == "A" else "A"
+	_settings_pid_label.text = "👤 PROFIL AKTIF: PROFIL %s   •   PLAYER ID: %s" % [slot, SaveManager.get_player_id()]
+	_settings_profile_btn.text = "[ 👥 GANTI KE PROFIL %s (MODE DEMO BARTER) ]" % other
+
+
+func _on_profile_switched_refresh() -> void:
+	selected_level = clampi(selected_level, 1, SaveManager.get_unlocked_level())
+	if _pid_badge_label != null:
+		_pid_badge_label.text = "PROFIL %s | ID: %s" % [SaveManager.active_profile_slot, SaveManager.get_player_id()]
+	if _high_score_header_label != null:
+		_high_score_header_label.text = "★ HIGH SCORE : %04d ★" % SaveManager.get_high_score()
+	_refresh_coins_display()
+	_refresh_level_selector_ui()
+	_apply_preview_level_to_diorama(selected_level)
 
 
 func _on_fullscreen_toggled(is_fs: bool) -> void:
