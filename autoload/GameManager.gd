@@ -13,6 +13,8 @@ signal rare_mouse_caught(level: int)
 const MAIN_MENU_SCENE_PATH: String = "res://scenes/main_menu/MainMenu3D.tscn"
 const PLAY_ARENA_SCENE_PATH: String = "res://scenes/gameplay/PlayArena3D.tscn"
 const CASINO_LOUNGE_SCENE_PATH: String = "res://scenes/casino/CasinoLounge3D.tscn"
+const GACHA_MACHINE_SCENE_PATH: String = "res://scenes/gacha/GachaMachine3D.tscn"
+const SKIN_LOCKER_SCENE_PATH: String = "res://scenes/inventory_trade/SkinLocker3D.tscn"
 
 # Dimensi Arena Grid 3D (Sumbu X = Kolom 0..29, Sumbu Z = Baris 0..19)
 const GRID_COLS: int = 30
@@ -210,6 +212,14 @@ func go_to_main_menu(select_level: int = -1) -> void:
 
 func go_to_casino_lounge() -> void:
 	get_tree().change_scene_to_file(CASINO_LOUNGE_SCENE_PATH)
+
+
+func go_to_gacha_machine() -> void:
+	get_tree().change_scene_to_file(GACHA_MACHINE_SCENE_PATH)
+
+
+func go_to_skin_locker() -> void:
+	get_tree().change_scene_to_file(SKIN_LOCKER_SCENE_PATH)
 
 
 ## Mengonversi petak Grid (X, Z) menjadi posisi dunia 3D dengan pusat arena tepat di (0, y_pos, 0).

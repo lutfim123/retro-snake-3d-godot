@@ -689,11 +689,21 @@ func _build_menu_ui() -> void:
 	hub_hbox.add_child(btn_casino)
 
 	var btn_gacha := _make_button("🔮 MESIN GACHA 3D", 13)
-	btn_gacha.pressed.connect(func() -> void: _show_upcoming_feature_toast("Mesin Kapsul Gacha 3D", 4))
+	btn_gacha.add_theme_stylebox_override("normal", _make_panel_style(Color(0.20, 0.11, 0.28, 0.95), Color("#cc5de8"), 2))
+	btn_gacha.add_theme_color_override("font_color", Color("#f3d9fa"))
+	btn_gacha.pressed.connect(func() -> void:
+		AudioManager.play_click()
+		GameManager.go_to_gacha_machine()
+	)
 	hub_hbox.add_child(btn_gacha)
 
 	var btn_locker := _make_button("🐍 KOLEKSI SKIN 3D", 13)
-	btn_locker.pressed.connect(func() -> void: _show_upcoming_feature_toast("Podium Koleksi Skin 3D", 4))
+	btn_locker.add_theme_stylebox_override("normal", _make_panel_style(Color(0.10, 0.18, 0.28, 0.95), Color("#74c0fc"), 2))
+	btn_locker.add_theme_color_override("font_color", Color("#d0ebff"))
+	btn_locker.pressed.connect(func() -> void:
+		AudioManager.play_click()
+		GameManager.go_to_skin_locker()
+	)
 	hub_hbox.add_child(btn_locker)
 
 	var btn_trade := _make_button("🔄 TUKAR SKIN OFFLINE", 13)

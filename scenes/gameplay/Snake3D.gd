@@ -45,6 +45,8 @@ var _visual_container: Node3D
 var _head_visual: Node3D
 var _tongue_pivot: Node3D = null
 var _body_visuals: Array[Node3D] = []
+var _trail_particles: GPUParticles3D = null
+var _is_floating_skin: bool = false
 
 var _current_head_yaw: float = -PI * 0.5
 var _target_head_yaw: float = -PI * 0.5
@@ -92,6 +94,10 @@ func apply_skin_visuals(skin_id: String) -> void:
 	_body_visuals.clear()
 	_head_visual = null
 	_tongue_pivot = null
+	_trail_particles = null
+
+	var cfg: Dictionary = SkinRegistry.get_skin_data(active_skin_id)
+	_is_floating_skin = (int(cfg.get("shape", 0)) == SkinRegistry.BodyShape.FLOATING_ORB)
 
 	if segments.is_empty():
 		return
@@ -104,6 +110,10 @@ func apply_skin_visuals(skin_id: String) -> void:
 		var body_seg := ProceduralMeshBuilder.build_snake_segment(active_skin_id, i)
 		_visual_container.add_child(body_seg)
 		_body_visuals.append(body_seg)
+
+	_trail_particles = ProceduralMeshBuilder.build_skin_trail_particles_3d(active_skin_id)
+	if _trail_particles != null:
+		_visual_container.add_child(_trail_particles)
 
 
 func set_food_position(cell: Vector2i) -> void:
@@ -347,8 +357,9 @@ func _sync_visual_transforms(alpha: float, delta: float) -> void:
 	if _head_visual == null or segments.is_empty() or prev_segments.size() != segments.size():
 		return
 
-	var head_from := GameManager.grid_to_world(prev_segments[0], HEAD_Y_HEIGHT)
-	var head_to := GameManager.grid_to_world(segments[0], HEAD_Y_HEIGHT)
+	var float_head_offset: float = (0.14 + sin(_anim_clock * 5.0) * 0.07) if _is_floating_skin else 0.0
+	var head_from := GameManager.grid_to_world(prev_segments[0], HEAD_Y_HEIGHT + float_head_offset)
+	var head_to := GameManager.grid_to_world(segments[0], HEAD_Y_HEIGHT + float_head_offset)
 	_head_visual.position = head_from.lerp(head_to, alpha)
 	_head_visual.scale = Vector3.ONE
 
@@ -364,8 +375,9 @@ func _sync_visual_transforms(alpha: float, delta: float) -> void:
 		if body_idx >= _body_visuals.size():
 			break
 		var seg_node := _body_visuals[body_idx]
-		var seg_from := GameManager.grid_to_world(prev_segments[idx], BODY_Y_HEIGHT)
-		var seg_to := GameManager.grid_to_world(segments[idx], BODY_Y_HEIGHT)
+		var float_seg_offset: float = (0.14 + sin(_anim_clock * 5.0 - float(idx) * 0.65) * 0.07) if _is_floating_skin else 0.0
+		var seg_from := GameManager.grid_to_world(prev_segments[idx], BODY_Y_HEIGHT + float_seg_offset)
+		var seg_to := GameManager.grid_to_world(segments[idx], BODY_Y_HEIGHT + float_seg_offset)
 		seg_node.position = seg_from.lerp(seg_to, alpha)
 
 		var factor := 1.0
@@ -379,6 +391,11 @@ func _sync_visual_transforms(alpha: float, delta: float) -> void:
 		var dir_vec := ahead_pos - seg_node.position
 		if Vector2(dir_vec.x, dir_vec.z).length_squared() > 0.0004:
 			seg_node.rotation.y = atan2(-dir_vec.x, -dir_vec.z)
+
+	if _trail_particles != null and is_instance_valid(_trail_particles):
+		var tail_anchor: Vector3 = _body_visuals.back().position if not _body_visuals.is_empty() else _head_visual.position
+		_trail_particles.position = tail_anchor + Vector3(0.0, 0.12, 0.0)
+		_trail_particles.emitting = (state == SnakeState.MOVING)
 
 
 func _apply_idle_breathing_pulse() -> void:

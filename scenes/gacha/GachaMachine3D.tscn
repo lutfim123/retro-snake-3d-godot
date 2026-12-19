@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/gacha/GachaMachine3D.gd" id="1_gacha3d"]
+
+[node name="GachaMachine3D" type="Node3D"]
+script = ExtResource("1_gacha3d")
+
+[node name="GachaCamera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.996, 0.088, 0, -0.088, 0.996, 0, 2.95, 7.25)
+current = true
+fov = 45.0
+
+[node name="GachaUILayer" type="CanvasLayer" parent="."]

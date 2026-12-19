@@ -82,6 +82,19 @@ func play_coin_flip() -> void:
 	_play_cached("coin_flip", -4.5)
 
 
+func play_gacha_crank() -> void:
+	_play_cached("gacha_crank", -4.0)
+
+
+func play_capsule_reveal(rarity_tier: int) -> void:
+	if rarity_tier >= 3:
+		_play_cached("jackpot_bell", -2.0)
+	elif rarity_tier == 2:
+		_play_cached("level_up", -2.5)
+	else:
+		_play_cached("mouse_fanfare", -4.0)
+
+
 func set_bgm_paused(paused: bool) -> void:
 	if _bgm_player != null:
 		_bgm_player.stream_paused = paused
@@ -201,6 +214,15 @@ func _prebuild_all_waveforms() -> void:
 	# Lempar koin ke udara (zing metalik)
 	_streams["coin_flip"] = _synth_sequence([
 		{"freq_start": 880.0, "freq_end": 1760.0, "dur": 0.06, "wave": WaveType.TRIANGLE, "vol": 0.55}
+	])
+
+	# Putaran engkol mekanis Mesin Gacha 3D
+	_streams["gacha_crank"] = _synth_sequence([
+		{"freq_start": 210.0, "freq_end": 260.0, "dur": 0.07, "wave": WaveType.SQUARE, "vol": 0.50},
+		{"freq_start": 160.0, "freq_end": 160.0, "dur": 0.03, "wave": WaveType.NOISE, "vol": 0.25},
+		{"freq_start": 280.0, "freq_end": 350.0, "dur": 0.08, "wave": WaveType.SQUARE, "vol": 0.55},
+		{"freq_start": 160.0, "freq_end": 160.0, "dur": 0.03, "wave": WaveType.NOISE, "vol": 0.25},
+		{"freq_start": 360.0, "freq_end": 460.0, "dur": 0.10, "wave": WaveType.SQUARE, "vol": 0.58}
 	])
 
 	# 9. BGM Loop Retro Bassline lembut (16 ketukan @ 0.20s = 3.2s loop)

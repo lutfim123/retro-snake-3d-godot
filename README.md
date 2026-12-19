@@ -10,7 +10,7 @@ Game **Snake 3D** bergaya klasik Nokia yang dikembangkan menggunakan **Godot Eng
 - [x] **Bagian 1: Core 3D Snake & Diorama Arena** — Selesai & dapat dimainkan di Godot 4
 - [x] **Bagian 2: 3 Level Progresif (*Classic, Tunnels, Labyrinth*), Rintangan 3D, *Event Tikus Langka 3D*, Main Menu Diorama 3D & Audio Prosedural** — Selesai & dapat dimainkan di Godot 4
 - [x] **Bagian 3: Ekonomi *Snake Coins*, *Pre-Run Wager* & *3D Arcade Casino Lounge*** — Selesai & dapat dimainkan di Godot 4
-- [ ] **Bagian 4:** Mesin Kapsul Gacha 3D (*Pure RNG*), Katalog 16 Skin 3D & Podium *Skin Locker 3D*
+- [x] **Bagian 4: Mesin Kapsul Gacha 3D (*Pure RNG*), Katalog 16 Skin 3D & Podium *Skin Locker 3D*** — Selesai & dapat dimainkan di Godot 4
 - [ ] **Bagian 5:** Protokol Tukar Skin Offline (`HMAC-SHA256`), Enkripsi Save Anti-Cheat & Polish Akhir
 
 ---
@@ -66,12 +66,18 @@ Proyek dipecah menjadi 1 dokumen induk dan 5 bagian modular agar pengerjaan teta
 │   ├── AudioManager.gd               # Synthesizer SFX/chiptune prosedural (AudioStreamWAV)
 │   ├── EconomyManager.gd             # Ekonomi Snake Coins, reward & logika kontrak taruhan
 │   ├── GameManager.gd                # Konstanta Grid 3D, konfigurasi level, skor & kontrol window
-│   └── SaveManager.gd                # Penyimpanan lokal terenkripsi & integrity hash
+│   ├── InventoryManager.gd           # Kepemilikan skin, equip aktif, salvage & pure gacha RNG
+│   ├── SaveManager.gd                # Penyimpanan lokal terenkripsi & integrity hash
+│   └── SkinRegistry.gd               # Database 16 skin 3D, bobot rarity & palet visual
 ├── scenes/
 │   ├── main_menu/
 │   │   └── MainMenu3D.tscn / .gd     # Main menu diorama 3D live & pemilih level
 │   ├── casino/
 │   │   └── CasinoLounge3D.tscn / .gd # Ruang kasino arcade 3D (Slot 3D & Coin Flip 3D)
+│   ├── gacha/
+│   │   └── GachaMachine3D.tscn / .gd # Mesin kapsul Gacha 3D & animasi reveal rarity
+│   ├── inventory_trade/
+│   │   └── SkinLocker3D.tscn / .gd   # Podium putar 3D preview 16 skin & manajemen koleksi
 │   └── gameplay/
 │       ├── ArenaCamera3D.gd          # 3 preset Camera3D + efek 3D Camera Shake
 │       ├── PlayArena3D.tscn / .gd    # Diorama arena 3D, lighting, dinding & apel 3D
@@ -93,6 +99,7 @@ Setiap milestone proyek ditandai dengan *Git Tag* sehingga siapa pun dapat mengu
 | `v0.1-bagian1` | Core 3D Snake & Diorama Arena |
 | `v0.2-bagian2` | 3 Level Progresif, Event Tikus Langka 3D, Main Menu 3D & Audio Prosedural |
 | `v0.3-bagian3` | Ekonomi *Snake Coins*, *Pre-Run Wager* & *3D Arcade Casino Lounge* |
+| `v0.4-bagian4` | Mesin Kapsul Gacha 3D (*Pure RNG*), Katalog 16 Skin 3D & Podium *Skin Locker 3D* |
 
 Untuk berpindah ke versi tertentu melalui terminal:
 ```bash
@@ -103,10 +110,10 @@ git checkout main           # Kembali ke versi terbaru
 
 ---
 
-## Panduan Kolaborasi Kelompok (Melanjutkan Bagian 4–5)
+## Panduan Kolaborasi Kelompok (Melanjutkan Bagian 5)
 
 Untuk teman sekelompok yang ingin melanjutkan pengembangan fitur berikutnya secara bertahap:
 1. Selalu tarik pembaruan terbaru terlebih dahulu (`git pull origin main`).
 2. Baca dokumen [PRD_00_Master_Overview.md](PRD_00_Master_Overview.md) untuk memahami kontrak nama Autoload dan struktur save data.
-3. Kerjakan satu bagian PRD secara berurutan mulai dari **Bagian 4** hingga **Bagian 5** agar tidak terjadi bentrok struktur scene maupun script.
+3. Lanjutkan tahap akhir **Bagian 5** (Protokol Tukar Skin Offline `HMAC-SHA256`, Enkripsi Save Anti-Cheat & Polish Akhir) sesuai `PRD_Bagian_5_Offline_Trade_Kriptografi_dan_Polish.md`.
 4. Pastikan tidak pernah menambahkan folder `.godot/` ke dalam commit (sudah otomatis dikecualikan oleh `.gitignore`).

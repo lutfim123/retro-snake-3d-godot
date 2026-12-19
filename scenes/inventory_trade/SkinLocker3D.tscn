@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/inventory_trade/SkinLocker3D.gd" id="1_locker3d"]
+
+[node name="SkinLocker3D" type="Node3D"]
+script = ExtResource("1_locker3d")
+
+[node name="LockerCamera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.94, 0.34, 0, -0.34, 0.94, 1.15, 2.94, 6.2)
+current = true
+fov = 44.0
+
+[node name="LockerUILayer" type="CanvasLayer" parent="."]
