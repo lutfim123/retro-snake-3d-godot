@@ -1,57 +1,74 @@
-# Retro Snake 3D: Wager & Scales
-**Tugas Mata Kuliah Game Development — Godot Engine 4.x (100% Murni 3D)**
+# 🐍 Retro Snake 3D: Wager & Scales
 
-Evolusi penuh ke ruang **Diorama 3D** dari game klasik **Ular Nokia (*Retro Snake*)**, menggabungkan mekanik 3 level bertahap dengan siklus ekonomi tertutup (*Play-to-Gacha*), simulasi taruhan berisiko tinggi (*Pre-Run Wager* & *3D Arcade Casino Lounge*), *Mesin Kapsul Gacha 3D* (100% Murni RNG tanpa server), koleksi **16 Skin Ular 3D** ber-shader & partikel jejak, serta **Pertukaran / Barter Skin ke Teman 100% Offline Tanpa Internet & Tanpa Server** menggunakan tanda tangan kriptografi **`HMAC-SHA256`**.
+[![Godot Engine](https://img.shields.io/badge/Godot%20Engine-4.8.stable-478CBF?style=for-the-badge&logo=godot-engine&logoColor=white)](https://godotengine.org/)
+[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Windows-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/lutfim123/retro-snake-3d-godot/releases/tag/v1.0.2)
+[![Offline](https://img.shields.io/badge/Offline%20Trade-HMAC--SHA256-FF6B6B?style=for-the-badge)](#5-pertukaran-skin-100-offline-hmac-sha256)
+[![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-red?style=for-the-badge)](./LICENSE)
 
----
+**Retro Snake 3D: Wager & Scales** adalah game arcade klasik ala Nokia yang dibangun ulang dalam **100% Pure 3D (`Node3D`)** menggunakan **Godot Engine 4.8**, lengkap dengan sistem taruhan koin (*Pre-Run Wager* & *3D Arcade Casino Lounge*), **Mesin Gacha Kapsul 3D Pure RNG**, serta **Pertukaran Skin 100% Offline** berbasis kriptografi **HMAC-SHA256** tanpa memerlukan koneksi internet maupun server aktif.
 
-## Fitur Utama
-
-1. **Arena Diorama Snake 3D & 3 Level Terkunci (*Strict Level Locking*)**
-   * **Level 1 (`CLASSIC`)**: Arena terbuka 3D (Target 8 EXP untuk membuka Level 2).
-   * **Level 2 (`TUNNELS`)**: 4 dinding pembagi lorong sempit 3D beranimasi (Target 10 EXP untuk membuka Level 3).
-   * **Level 3 (`LABYRINTH`)**: 4 siku labirin L-shape 3D + pilar monolit bercahaya pusat (*Endless Master Mode*).
-   * **3 Mode Kamera Perspektif 3D (`Tombol C`)**: *Angled Diorama 3D*, *Tactical Overhead 3D*, dan *Dynamic Chase Action 3D*.
-   * **Special Event: Tikus Langka Emas 3D**: Muncul berkala dengan hitung mundur 8 detik, berkedip cepat pada 3 detik terakhir, memberikan `+50 Skor`, `+2 EXP`, dan jackpot *Snake Coins*.
-
-2. **Ekonomi Modal Gameplay & Fitur Taruhan ("Judi" Simulasi Arcade 3D)**
-   * **100% Modal dari Bermain**: *Snake Coins (`🪙`)* dikumpulkan dari makan apel, *streak* kelipatan 5 apel, menangkap *Tikus Langka 3D*, menamatkan level, dan mencetak rekor baru.
-   * **Pre-Run High-Stakes Wager**: Pasang kontrak taruhan nyawa (*Perunggu, Perak, atau Daredevil 3.5x All-In*) sebelum bermain Snake 3D.
-   * **3D Arcade Casino Lounge**:
-     * **Meja 1 — `3D Viper Slot Machine`**: 3 roda silinder 3D berputar fisik dengan 5 simbol relief 3D & tuas tarik 3D (Jackpot Mahkota 25x).
-     * **Meja 2 — `3D Double-or-Nothing Coin Flip`**: Koin medali 2 sisi 3D melambung parabola dengan *greedy streak* hingga `32x` lipat + kejadian langka `3%` Koin Berdiri Tegak (`10x` instan).
-
-3. **Mesin Kapsul Gacha 3D (100% Murni RNG) & Podium Koleksi 16 Skin 3D**
-   * Undian lokal murni tanpa server & tanpa *pity*: **Common (`55%`)**, **Rare (`27%`)**, **Epic (`13%`)**, **Legendary (`4.5%`)**, dan **Mythic (`0.5%`)**.
-   * **16 Model Ular 3D Unik**: Variasi bentuk segmen, 8 aksesoris kepala 3D (*Mahkota Raja, Tanduk Naga Giok, Cyber Visor, Sayap Seraph, Void Halo, Antena Nokia 3310*), 4 *Spatial Shader* (*Magma, Hologram Scanline, Astral Void, Prismatic Rainbow*), dan 8 jejak `GPUParticles3D`.
-   * **3D Turntable Skin Locker**: Putar podium 360° dengan mouse drag, zoom dengan scroll wheel, pakai skin, atau lebur duplikat (`stok >= 2`).
-
-4. **Tukar / Barter Skin ke Teman 100% Offline Tanpa Internet & Tanpa Server**
-   * Menggunakan paket biner `18-Byte` (`29 karakter` Base32 tanpa karakter ambigu `I, O, 1, 0`) yang ditandatangani dengan **`HMAC-SHA256`** terikat `Player ID` tujuan dan `TradeNonce` 32-bit unik (anti-manipulasi & anti-klaim ulang).
-   * Mendukung **Kirim Langsung 1 Arah (`GFT-...`)** maupun **Barter 1-Lawan-1 Aman via Escrow (`OFR-...` -> `ACK-...` / `REJ-...`)**, lengkap dengan **Kartu Tiket Matriks QR 16x16** dan ekspor/impor file **`.snktrade`**.
+> 📥 **Download APK Android Terbaru (`v1.0.2`):**  
+> [**Unduh RetroSnake3D.apk di GitHub Releases**](https://github.com/lutfim123/retro-snake-3d-godot/releases/tag/v1.0.2)
 
 ---
 
-## Panduan Demo Barter Offline Saat Presentasi Kuliah (Mode Airplane / Tanpa Wi-Fi)
+## ✨ Fitur Utama
 
-Anda dapat mendemokan pertukaran skin tanpa internet di depan dosen dengan **dua cara**:
+### 1. 🎮 Core 3D Nokia Snake & 3 Level Progresif
+- **100% Pure 3D (`Node3D`):** Seluruh papan grid `30x20`, rintangan, apel, tikus langka, hingga segmen ular dibangun secara prosedural menggunakan `MultiMeshInstance3D`, `ProceduralMeshBuilder`, dan material PBR/Shader kustom.
+- **3 Level Terkunci Progresif:**
+  - **Level 1 (`CLASSIC`):** Arena terbuka klasik (`150ms` tick).
+  - **Level 2 (`TUNNELS`):** 4 dinding lorong sempit 3D (`115ms` tick).
+  - **Level 3 (`LABYRINTH`):** 4 siku labirin 3D + Monolit Pusat + Mode *Endless* (`85ms` tick).
+- **Special Event Tikus Langka 3D:** Muncul berkala selama 8 detik dengan hadiah skor & koin ekstra.
+- **3 Mode Kamera 3D (`[C]`):** *Top-Down Classic*, *Isometric Arcade*, dan *Dynamic Follow Cam*.
 
-* **Cara A — 1 Jendela (Tombol Switcher Profil Demo):**
-  1. Matikan Wi-Fi laptop (*Airplane Mode*).
-  2. Buka menu **`🔄 TUKAR SKIN OFFLINE 3D`**. Klik **`[ 👥 DEMO KULIAH: GANTI KE PROFIL B ]`**, lalu klik **`[ 📋 SALIN ID SAYA ]`** untuk menyalin `Player ID` Profil B.
-  3. Klik kembali **`GANTI KE PROFIL A`**, pilih skin yang ingin dikirim/dibarter, tempelkan `Player ID` Profil B, dan buat kode paket (`GFT-...` atau `OFR-...`). Salin kode atau simpan file `.snktrade`.
-  4. Beralih ke **Profil B**, buka tab **3. Klaim Kode / File `.snktrade`**, tempelkan kode tersebut, dan saksikan verifikasi `HMAC-SHA256` serta animasi **Portal Teleportasi 3D** memindahkan skin ke Profil B!
-* **Cara B — 2 Jendela `.exe` Berdampingan di 1 Layar:**
-  Jalankan jendela pertama secara normal (Profil A), dan jalankan jendela kedua dengan argumen baris perintah:
-  ```powershell
-  .\RetroSnake3D.exe --profile=B
-  ```
+### 2. 🎰 Ekonomi Koin & Sistem Taruhan (Wager + 3D Casino Lounge)
+- **Play-to-Earn Coins:** Koin (`🪙`) diperoleh murni dari bermain (makan apel, tangkap tikus langka, naik level, dan rekor skor baru).
+- **Pre-Run Wager:** Pasang kontrak taruhan nyawa sebelum bermain (Reguler, Perunggu, Perak, hingga *Daredevil All-In*).
+- **3D Arcade Casino Lounge:**
+  - **Viper Slot 3D:** Mesin slot 3 roda berputar 3D dengan efek *jackpot*.
+  - **Coin Double-or-Nothing 3D:** Lempar koin 3D dengan *streak* ganda dan peluang langka koin berdiri (`10x`).
+
+### 3. 🔮 Mesin Kapsul Gacha 3D (100% Pure RNG)
+- **16 Skin Ular 3D Eksklusif** dalam 5 tingkat kelangkaan (*Common, Rare, Epic, Legendary, Mythic*) lengkap dengan aksesoris kepala 3D, *custom spatial shader*, dan jejak partikel (`GPUParticles3D`).
+- **Tanpa Manipulasi Pity:** Peluang dihitung lokal secara independen dan transparan melalui panel **Drop Rate**.
+- **Skin Locker 3D:** Podium putar 360° interaktif (*mouse drag* / *touch swipe* + zoom) dan fitur **Lebur Duplikat (*Salvage*)** menjadi koin.
+
+### 4. 🔐 Pertukaran Skin 100% Offline (HMAC-SHA256)
+- **Tanpa Internet & Tanpa Server:** Setiap perangkat otomatis memiliki **Player ID unik** (`SNK-XXXX-XXXX`).
+- **Kirim 1 Arah (`GFT`) & Barter Escrow 1-lawan-1 (`OFR` -> `ACK`/`REJ`):** Paket dikodekan menjadi 29 karakter Base32 + tanda tangan **HMAC-SHA256**, terikat pada Player ID tujuan dan *Nonce* anti-duplikasi.
+- Mendukung **Salin/Tempel Kode**, **Kartu Tiket QR**, serta ekspor/impor file **`.snktrade`**.
 
 ---
 
-## Cara Export Menjadi `.exe` Windows di Godot 4
+## 🎮 Kontrol
 
-1. Buka proyek di **Godot Engine 4.x**.
-2. Buka menu **Project -> Export...** -> klik **Add... -> Windows Desktop**.
-3. Pastikan *Export Template* versi Godot Anda sudah terpasang (*Editor -> Manage Export Templates*).
-4. Klik **Export Project...**, matikan centang *Export With Debug* jika ingin rilis bersih, lalu simpan sebagai `RetroSnake3D.exe`.
+| Platform | Gerak Ular | Aksi / Navigasi |
+| :--- | :--- | :--- |
+| **PC (Windows)** | `W A S D` / `Panah` | `Spasi`/`Enter` Konfirmasi, `C` Kamera, `P`/`Esc` Pause, `F` Fullscreen, `M` Mute |
+| **Android (HP)** | *Swipe* Layar / `[DPAD]` Virtual | Ketuk tombol UI, *Touch Drag* untuk memutar podium 3D di Skin Locker |
+
+---
+
+## 📁 Struktur Proyek
+
+```text
+├── autoload/               # Singleton: SaveManager, GameManager, AudioManager, EconomyManager, SkinRegistry, InventoryManager, OfflineTradeManager
+├── scenes/
+│   ├── main_menu/          # MainMenu3D (Diorama 3D Live + Pre-Run Wager)
+│   ├── gameplay/           # PlayArena3D, Snake3D, ArenaCamera3D, HUD
+│   ├── casino/             # CasinoLounge3D (Viper Slot 3D & Coin Flip 3D)
+│   ├── gacha/              # GachaMachine3D (Mesin Kapsul Gacha 3D)
+│   └── inventory_trade/    # SkinLocker3D & OfflineTradeUI
+├── scripts/utils/          # ProceduralMeshBuilder & Base32Codec
+├── project.godot           # Konfigurasi Godot 4.8 (OpenGL ES 3.0 Compatibility untuk Mobile)
+└── LICENSE                 # Lisensi Hak Cipta (All Rights Reserved)
+```
+
+---
+
+## 📜 Lisensi & Hak Cipta
+
+Proyek ini dilindungi oleh lisensi **[All Rights Reserved](./LICENSE)** (`Copyright © 2026 Lutfi`).  
+**Dilarang keras** menyalin, memodifikasi, mendistribusikan ulang, atau mengklaim kode sumber maupun aset proyek ini sebagai karya sendiri tanpa izin tertulis dari pembuatnya.
