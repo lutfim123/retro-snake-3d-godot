@@ -1,17 +1,18 @@
 extends Node
 ## SaveManager.gd
-## Autoload singleton penyimpan data persisten terenkripsi (open_encrypted_with_pass + SHA-256 integrity seal)
-## sesuai kontrak PRD_00_Master_Overview.md, dilengkapi fitur Multi-Profil Lokal (Profil A & Profil B)
-## untuk demo presentasi barter offline di 1 komputer maupun via argumen CLI --profile=B.
+## Autoload singleton penyimpan data persisten terenkripsi (AES-256 open_encrypted_with_pass + raw SHA-256 seal).
+## Setiap perangkat/HP secara otomatis menghasilkan 1 Player ID kriptografis unik (SNK-XXXX-XXXX dari >1 Triliun kombinasi).
+## Argumen CLI opsional --profile=B tetap didukung khusus jika ingin menguji 2 jendela sekaligus di 1 PC.
 
 signal data_saved
 signal profile_switched(new_slot: String)
 
-const SAVE_PATH_A: String = "user://snake3d_save.dat"
-const BACKUP_PATH_A: String = "user://snake3d_save.bak"
-const SAVE_PATH_B: String = "user://snake3d_save_B.dat"
-const BACKUP_PATH_B: String = "user://snake3d_save_B.bak"
+const SAVE_PATH_MAIN: String = "user://snake3d_save.dat"
+const BACKUP_PATH_MAIN: String = "user://snake3d_save.bak"
+const SAVE_PATH_ALT: String = "user://snake3d_save_B.dat"
+const BACKUP_PATH_ALT: String = "user://snake3d_save_B.bak"
 
+const SAVE_HEADER_PREFIX: String = "SNK3D_SEAL_V2:"
 const SAVE_SECRET_KEY: String = "RetroSnake3D_Godot4_OfflineKey_v1!"
 const SAFE_ID_CHARS: String = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
@@ -35,11 +36,11 @@ func _detect_cli_profile_override() -> void:
 
 
 func _get_active_save_path() -> String:
-	return SAVE_PATH_B if active_profile_slot == "B" else SAVE_PATH_A
+	return SAVE_PATH_ALT if active_profile_slot == "B" else SAVE_PATH_MAIN
 
 
 func _get_active_backup_path() -> String:
-	return BACKUP_PATH_B if active_profile_slot == "B" else BACKUP_PATH_A
+	return BACKUP_PATH_ALT if active_profile_slot == "B" else BACKUP_PATH_MAIN
 
 
 func switch_profile_slot(slot: String) -> void:
@@ -63,9 +64,9 @@ func get_player_id() -> String:
 
 
 func _create_default_data() -> Dictionary:
-	var disp_name: String = "Player_B" if active_profile_slot == "B" else "Player_A"
+	var disp_name: String = "Player"
 	return {
-		"version": 1,
+		"version": 2,
 		"player_profile": {
 			"player_id": _generate_player_id(),
 			"display_name": disp_name,
@@ -105,7 +106,7 @@ func _create_default_data() -> Dictionary:
 			"sfx_muted": false,
 			"bgm_muted": false,
 			"fullscreen": false,
-			"graphics_quality": "high"
+			"graphics_quality": "medium" if OS.get_name() == "Android" else "high"
 		}
 	}
 
@@ -113,14 +114,19 @@ func _create_default_data() -> Dictionary:
 func _generate_player_id() -> String:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
+	var rand_bytes := PackedByteArray()
 	var crypto := Crypto.new()
-	var rand_bytes: PackedByteArray = crypto.generate_random_bytes(8)
+	if crypto != null:
+		rand_bytes = crypto.generate_random_bytes(8)
+	while rand_bytes.size() < 8:
+		rand_bytes.append(rng.randi_range(0, 255))
+	var ticks: int = Time.get_ticks_usec()
 	var part_a: String = ""
 	var part_b: String = ""
 	var char_count: int = SAFE_ID_CHARS.length()
 	for i in range(4):
-		var idx_a: int = (int(rand_bytes[i]) + rng.randi_range(0, 255)) % char_count
-		var idx_b: int = (int(rand_bytes[i + 4]) + rng.randi_range(0, 255)) % char_count
+		var idx_a: int = absi(int(rand_bytes[i]) + rng.randi_range(0, 1024) + int(ticks & 0xFF)) % char_count
+		var idx_b: int = absi(int(rand_bytes[i + 4]) + rng.randi_range(0, 1024) + int((ticks >> 8) & 0xFF)) % char_count
 		part_a += SAFE_ID_CHARS[idx_a]
 		part_b += SAFE_ID_CHARS[idx_b]
 	return "SNK-%s-%s" % [part_a, part_b]
@@ -131,7 +137,7 @@ func load_game() -> void:
 	var bak_p: String = _get_active_backup_path()
 	var defaults: Dictionary = _create_default_data()
 
-	if not FileAccess.file_exists(save_p):
+	if not FileAccess.file_exists(save_p) and not FileAccess.file_exists(bak_p):
 		data = defaults
 		save_game()
 		return
@@ -145,7 +151,7 @@ func load_game() -> void:
 		save_game()
 		return
 
-	data = _merge_defaults(defaults, loaded_dict)
+	data = _sanitize_numeric_types(_merge_defaults(defaults, loaded_dict))
 	if str(data["player_profile"].get("player_id", "")).is_empty():
 		data["player_profile"]["player_id"] = _generate_player_id()
 
@@ -159,46 +165,53 @@ func save_game() -> void:
 
 	var payload_copy: Dictionary = data.duplicate(true)
 	payload_copy.erase("integrity_hash")
+
+	# Verifikasi SHA-256 langsung atas string JSON mentah (anti bug konversi float JSON.parse_string!)
 	var raw_json: String = JSON.stringify(payload_copy)
 	var seal: String = (raw_json + SAVE_SECRET_KEY).sha256_text()
-	payload_copy["integrity_hash"] = seal
+	var final_blob: String = SAVE_HEADER_PREFIX + seal + "\n" + raw_json
 
-	var final_json: String = JSON.stringify(payload_copy)
 	var file := FileAccess.open_encrypted_with_pass(save_p, FileAccess.WRITE, SAVE_SECRET_KEY)
 	if file != null:
-		file.store_string(final_json)
+		file.store_string(final_blob)
 		file.close()
 
 	var backup := FileAccess.open_encrypted_with_pass(bak_p, FileAccess.WRITE, SAVE_SECRET_KEY)
 	if backup != null:
-		backup.store_string(final_json)
+		backup.store_string(final_blob)
 		backup.close()
 
 	data_saved.emit()
 
 
 func _read_encrypted_file(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
 	var file := FileAccess.open_encrypted_with_pass(path, FileAccess.READ, SAVE_SECRET_KEY)
 	if file == null:
 		return {}
-	var text: String = file.get_as_text()
+	var content: String = file.get_as_text()
 	file.close()
-	if text.is_empty():
+	if content.is_empty():
 		return {}
 
-	var parsed: Variant = JSON.parse_string(text)
+	var raw_json: String = content
+	if content.begins_with(SAVE_HEADER_PREFIX):
+		var newline_pos: int = content.find("\n")
+		if newline_pos < 0:
+			return {}
+		var header_line: String = content.substr(0, newline_pos)
+		var stored_seal: String = header_line.substr(SAVE_HEADER_PREFIX.length()).strip_edges()
+		raw_json = content.substr(newline_pos + 1)
+		var expected_seal: String = (raw_json + SAVE_SECRET_KEY).sha256_text()
+		if stored_seal != expected_seal:
+			return {}
+
+	var parsed: Variant = JSON.parse_string(raw_json)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		return {}
 
 	var dict_data: Dictionary = parsed
-	var stored_hash: String = str(dict_data.get("integrity_hash", ""))
-	if not stored_hash.is_empty():
-		var check_copy: Dictionary = dict_data.duplicate(true)
-		check_copy.erase("integrity_hash")
-		var expected_hash: String = (JSON.stringify(check_copy) + SAVE_SECRET_KEY).sha256_text()
-		if stored_hash != expected_hash:
-			return {}
-
 	dict_data.erase("integrity_hash")
 	return dict_data
 
@@ -211,6 +224,33 @@ func _merge_defaults(defaults: Dictionary, loaded: Dictionary) -> Dictionary:
 		else:
 			result[key_var] = loaded[key_var]
 	return result
+
+
+## Mengembalikan nilai numerik bulat yang diubah menjadi float oleh JSON.parse_string kembali ke int murni.
+func _sanitize_numeric_types(d: Dictionary) -> Dictionary:
+	if d.has("economy") and typeof(d["economy"]) == TYPE_DICTIONARY:
+		var eco: Dictionary = d["economy"]
+		for k in ["coins", "lifetime_coins_earned", "lifetime_coins_wagered", "lifetime_coins_won"]:
+			if eco.has(k):
+				eco[k] = int(eco[k])
+	if d.has("progression") and typeof(d["progression"]) == TYPE_DICTIONARY:
+		var prog: Dictionary = d["progression"]
+		for k in ["unlocked_level", "high_score", "total_games_played", "total_apples_eaten", "total_mice_caught"]:
+			if prog.has(k):
+				prog[k] = int(prog[k])
+	if d.has("inventory") and typeof(d["inventory"]) == TYPE_DICTIONARY:
+		var inv: Dictionary = d["inventory"]
+		inv["total_gacha_pulls"] = int(inv.get("total_gacha_pulls", 0))
+		if inv.has("owned_skins") and typeof(inv["owned_skins"]) == TYPE_DICTIONARY:
+			var owned: Dictionary = inv["owned_skins"]
+			var clean_owned: Dictionary = {}
+			for sk_var in owned.keys():
+				var sk: String = str(sk_var)
+				var cnt: int = int(owned[sk_var])
+				if cnt > 0:
+					clean_owned[sk] = cnt
+			inv["owned_skins"] = clean_owned
+	return d
 
 
 func get_high_score() -> int:

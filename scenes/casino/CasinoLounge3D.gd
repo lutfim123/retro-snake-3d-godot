@@ -1299,9 +1299,21 @@ func _build_odds_transparency_modal(root: Control) -> void:
 
 
 func _connect_signals() -> void:
-	EconomyManager.coins_changed.connect(func(_bal: int, _d: int) -> void: _refresh_all_ui())
-	GameManager.fullscreen_toggled.connect(func(_fs: bool) -> void: _refresh_all_ui())
-	GameManager.mute_toggled.connect(func(_m: bool) -> void: _refresh_all_ui())
+	EconomyManager.coins_changed.connect(_on_economy_coins_changed)
+	GameManager.fullscreen_toggled.connect(_on_fullscreen_changed)
+	GameManager.mute_toggled.connect(_on_mute_changed)
+
+
+func _on_economy_coins_changed(_bal: int, _d: int) -> void:
+	_refresh_all_ui()
+
+
+func _on_fullscreen_changed(_fs: bool) -> void:
+	_refresh_all_ui()
+
+
+func _on_mute_changed(_m: bool) -> void:
+	_refresh_all_ui()
 
 
 func _refresh_all_ui() -> void:

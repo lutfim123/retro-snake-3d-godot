@@ -337,10 +337,10 @@ static func _attach_head_accessory_3d(root: Node3D, acc: int, hi_mat: Material, 
 			var use_mat: Material = sil_mat if as_silhouette else halo_mat
 
 			var halo := MeshInstance3D.new()
-			var tr := TorusMesh.new()
-			tr.inner_radius = 0.34
-			tr.outer_radius = 0.42
-			halo.mesh = tr
+			var torus_m := TorusMesh.new()
+			torus_m.inner_radius = 0.34
+			torus_m.outer_radius = 0.42
+			halo.mesh = torus_m
 			halo.material_override = use_mat
 			halo.position = Vector3(0.0, 0.66, 0.0)
 			halo.rotation.x = deg_to_rad(14.0)
@@ -365,10 +365,10 @@ static func _attach_head_accessory_3d(root: Node3D, acc: int, hi_mat: Material, 
 			var use_wing: Material = sil_mat if as_silhouette else wing_mat
 
 			var halo := MeshInstance3D.new()
-			var tr := TorusMesh.new()
-			tr.inner_radius = 0.32
-			tr.outer_radius = 0.40
-			halo.mesh = tr
+			var torus_m := TorusMesh.new()
+			torus_m.inner_radius = 0.32
+			torus_m.outer_radius = 0.40
+			halo.mesh = torus_m
 			halo.material_override = use_halo
 			halo.position = Vector3(0.0, 0.68, 0.0)
 			root.add_child(halo)
@@ -481,10 +481,10 @@ static func build_snake_segment(skin_id: String = "nokia_classic_voxel", seg_ind
 
 			if seg_index % 2 == 1:
 				var orbit := MeshInstance3D.new()
-				var tr := TorusMesh.new()
-				tr.inner_radius = 0.42
-				tr.outer_radius = 0.47
-				orbit.mesh = tr
+				var torus_m := TorusMesh.new()
+				torus_m.inner_radius = 0.42
+				torus_m.outer_radius = 0.47
+				orbit.mesh = torus_m
 				orbit.rotation = Vector3(deg_to_rad(30.0), 0.0, deg_to_rad(-25.0))
 				orbit.material_override = hi_mat
 				root.add_child(orbit)
@@ -674,10 +674,10 @@ static func build_gacha_capsule_3d(top_color: Color, radius: float = 0.55) -> No
 	top_shell.add_child(top_mesh)
 
 	var band := MeshInstance3D.new()
-	var tr := TorusMesh.new()
-	tr.inner_radius = radius * 0.93
-	tr.outer_radius = radius * 1.04
-	band.mesh = tr
+	var torus_m := TorusMesh.new()
+	torus_m.inner_radius = radius * 0.93
+	torus_m.outer_radius = radius * 1.04
+	band.mesh = torus_m
 	band.material_override = band_mat
 	top_shell.add_child(band)
 
@@ -946,12 +946,8 @@ static func spawn_smoke_poof_3d(parent: Node, world_pos: Vector3) -> void:
 	puff_sphere.material = puff_mat
 	particles.draw_pass_1 = puff_sphere
 	parent.add_child(particles)
+	particles.finished.connect(particles.queue_free)
 	particles.emitting = true
-	var cleanup := parent.get_tree().create_timer(0.95)
-	cleanup.timeout.connect(func() -> void:
-		if is_instance_valid(particles):
-			particles.queue_free()
-	)
 
 
 static func spawn_floating_text_3d(parent: Node, world_pos: Vector3, txt: String, col: Color) -> void:
@@ -967,15 +963,12 @@ static func spawn_floating_text_3d(parent: Node, world_pos: Vector3, txt: String
 	lbl.outline_modulate = Color("#0d1309")
 	lbl.position = world_pos + Vector3(0.0, 0.55, 0.0)
 	parent.add_child(lbl)
-	var tw := parent.create_tween()
+	var tw := lbl.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(lbl, "position:y", lbl.position.y + 1.35, 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(lbl, "modulate:a", 0.0, 0.85).set_delay(0.2)
 	tw.tween_property(lbl, "outline_modulate:a", 0.0, 0.85).set_delay(0.2)
-	tw.chain().tween_callback(func() -> void:
-		if is_instance_valid(lbl):
-			lbl.queue_free()
-	)
+	tw.chain().tween_callback(lbl.queue_free)
 
 
 static func spawn_coin_shower_3d(parent: Node, world_pos: Vector3, amount: int = 24) -> void:
@@ -1008,12 +1001,8 @@ static func spawn_coin_shower_3d(parent: Node, world_pos: Vector3, amount: int =
 	coin_cyl.material = gold_mat
 	particles.draw_pass_1 = coin_cyl
 	parent.add_child(particles)
+	particles.finished.connect(particles.queue_free)
 	particles.emitting = true
-	var cleanup := parent.get_tree().create_timer(1.15)
-	cleanup.timeout.connect(func() -> void:
-		if is_instance_valid(particles):
-			particles.queue_free()
-	)
 
 
 static func spawn_fire_burn_3d(parent: Node, world_pos: Vector3, amount: int = 28) -> void:
@@ -1042,12 +1031,8 @@ static func spawn_fire_burn_3d(parent: Node, world_pos: Vector3, amount: int = 2
 	flame_box.material = flame_mat
 	particles.draw_pass_1 = flame_box
 	parent.add_child(particles)
+	particles.finished.connect(particles.queue_free)
 	particles.emitting = true
-	var cleanup := parent.get_tree().create_timer(0.95)
-	cleanup.timeout.connect(func() -> void:
-		if is_instance_valid(particles):
-			particles.queue_free()
-	)
 
 
 static func spawn_burst_particles_3d(parent: Node, world_pos: Vector3, color: Color, amount: int = 18) -> void:
@@ -1077,9 +1062,5 @@ static func spawn_burst_particles_3d(parent: Node, world_pos: Vector3, color: Co
 	cube_mesh.material = cube_mat
 	particles.draw_pass_1 = cube_mesh
 	parent.add_child(particles)
+	particles.finished.connect(particles.queue_free)
 	particles.emitting = true
-	var cleanup_timer := parent.get_tree().create_timer(0.85)
-	cleanup_timer.timeout.connect(func() -> void:
-		if is_instance_valid(particles):
-			particles.queue_free()
-	)

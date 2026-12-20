@@ -92,10 +92,11 @@ func _apply_initial_settings() -> void:
 		AudioServer.set_bus_mute(master_idx, muted)
 
 	var want_fs := bool(settings.get("fullscreen", false))
-	if want_fs:
+	if want_fs and OS.get_name() != "Android":
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
-	var gfx_q: String = str(settings.get("graphics_quality", "high"))
+	var default_q: String = "medium" if OS.get_name() == "Android" else "high"
+	var gfx_q: String = str(settings.get("graphics_quality", default_q))
 	set_graphics_quality(gfx_q, false)
 
 
@@ -247,13 +248,16 @@ func set_graphics_quality(preset: String, save_now: bool = true) -> void:
 
 	var vp := get_viewport()
 	if vp != null:
-		match q:
-			"low":
-				vp.msaa_3d = Viewport.MSAA_DISABLED
-			"medium":
-				vp.msaa_3d = Viewport.MSAA_2X
-			_:
-				vp.msaa_3d = Viewport.MSAA_4X
+		if OS.get_name() == "Android":
+			vp.msaa_3d = Viewport.MSAA_2X if q == "high" else Viewport.MSAA_DISABLED
+		else:
+			match q:
+				"low":
+					vp.msaa_3d = Viewport.MSAA_DISABLED
+				"medium":
+					vp.msaa_3d = Viewport.MSAA_2X
+				_:
+					vp.msaa_3d = Viewport.MSAA_4X
 
 	_apply_quality_to_tree_recursive(get_tree().root, q)
 	graphics_quality_changed.emit(q)

@@ -34,7 +34,6 @@ var _fs_btn: Button
 var _mute_btn: Button
 var _settings_modal: Control
 var _settings_pid_label: Label
-var _settings_profile_btn: Button
 var _settings_bgm_btn: Button
 var _gfx_buttons: Dictionary = {}
 var _selector_card: Control
@@ -395,9 +394,21 @@ func _connect_signals() -> void:
 
 	GameManager.fullscreen_toggled.connect(_on_fullscreen_toggled)
 	GameManager.mute_toggled.connect(_on_mute_toggled)
-	GameManager.graphics_quality_changed.connect(func(_q: String) -> void: _refresh_settings_modal_ui())
-	EconomyManager.coins_changed.connect(func(_bal: int, _d: int) -> void: _refresh_coins_display())
-	SaveManager.profile_switched.connect(func(_slot: String) -> void: _on_profile_switched_refresh())
+	GameManager.graphics_quality_changed.connect(_on_graphics_quality_changed)
+	EconomyManager.coins_changed.connect(_on_economy_coins_changed)
+	SaveManager.profile_switched.connect(_on_save_profile_switched)
+
+
+func _on_graphics_quality_changed(_q: String) -> void:
+	_refresh_settings_modal_ui()
+
+
+func _on_economy_coins_changed(_bal: int, _d: int) -> void:
+	_refresh_coins_display()
+
+
+func _on_save_profile_switched(_slot: String) -> void:
+	_on_profile_switched_refresh()
 
 
 func _setup_environment_3d() -> void:
@@ -573,7 +584,7 @@ func _build_menu_ui() -> void:
 	var pid: String = SaveManager.get_player_id()
 	var pid_badge := PanelContainer.new()
 	pid_badge.add_theme_stylebox_override("panel", _make_panel_style(Color(0.08, 0.12, 0.06, 0.88), Color("#5d7349"), 1))
-	_pid_badge_label = _make_label("PROFIL %s | ID: %s" % [SaveManager.active_profile_slot, pid], 13, Color("#9eb382"))
+	_pid_badge_label = _make_label("ID: %s" % pid, 13, Color("#9eb382"))
 	pid_badge.add_child(_pid_badge_label)
 	top_bar.add_child(pid_badge)
 
@@ -984,22 +995,14 @@ func _build_settings_modal(root: Control) -> void:
 	prof_btns.add_theme_constant_override("separation", 10)
 	prof_vb.add_child(prof_btns)
 
-	var cp_id_btn := _make_button("[ 📋 SALIN PLAYER ID ]", 13)
+	var cp_id_btn := _make_button("[ 📋 SALIN PLAYER ID PERANGKAT INI ]", 13)
 	cp_id_btn.pressed.connect(func() -> void:
 		DisplayServer.clipboard_set(SaveManager.get_player_id())
 		AudioManager.play_coin_pickup()
 	)
 	prof_btns.add_child(cp_id_btn)
 
-	_settings_profile_btn = _make_button("[ 👥 GANTI PROFIL LOKAL (A <-> B) ]", 13)
-	_settings_profile_btn.pressed.connect(func() -> void:
-		SaveManager.toggle_demo_profile_slot()
-		AudioManager.play_coin_pickup()
-		_refresh_settings_modal_ui()
-	)
-	prof_btns.add_child(_settings_profile_btn)
-
-	var hint_cli := _make_label("Tip Presentasi 2 Jendela Offline: Jalankan .exe kedua dengan argumen --profile=B (Wi-Fi Mati / Airplane Mode).", 11, Color("#9eb382"))
+	var hint_cli := _make_label("Setiap HP / perangkat otomatis memiliki 1 Player ID kriptografis unik permanen untuk tukar skin offline.", 11, Color("#9eb382"))
 	hint_cli.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prof_vb.add_child(hint_cli)
 
@@ -1026,16 +1029,13 @@ func _refresh_settings_modal_ui() -> void:
 		b.add_theme_stylebox_override("normal", _make_panel_style(bg, bc, 2 if active else 1))
 
 	_settings_bgm_btn.text = "🎵 MUSIK BGM: OFF" if AudioManager.is_bgm_muted() else "🎵 MUSIK BGM: ON"
-	var slot: String = SaveManager.active_profile_slot
-	var other: String = "B" if slot == "A" else "A"
-	_settings_pid_label.text = "👤 PROFIL AKTIF: PROFIL %s   •   PLAYER ID: %s" % [slot, SaveManager.get_player_id()]
-	_settings_profile_btn.text = "[ 👥 GANTI KE PROFIL %s (MODE DEMO BARTER) ]" % other
+	_settings_pid_label.text = "👤 PLAYER ID UNIK PERANGKAT: %s" % SaveManager.get_player_id()
 
 
 func _on_profile_switched_refresh() -> void:
 	selected_level = clampi(selected_level, 1, SaveManager.get_unlocked_level())
 	if _pid_badge_label != null:
-		_pid_badge_label.text = "PROFIL %s | ID: %s" % [SaveManager.active_profile_slot, SaveManager.get_player_id()]
+		_pid_badge_label.text = "ID: %s" % SaveManager.get_player_id()
 	if _high_score_header_label != null:
 		_high_score_header_label.text = "★ HIGH SCORE : %04d ★" % SaveManager.get_high_score()
 	_refresh_coins_display()

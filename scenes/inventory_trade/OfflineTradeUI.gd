@@ -44,7 +44,6 @@ var _active_ticket_title: String = ""
 
 # Referensi UI Utama
 var _profile_id_label: Label
-var _switch_profile_btn: Button
 var _tab_buttons: Array[Button] = []
 var _status_banner_panel: PanelContainer
 var _status_banner_label: Label
@@ -412,10 +411,10 @@ func _build_teleport_altar_3d() -> void:
 		stage.add_child(base)
 
 		var ring := MeshInstance3D.new()
-		var tr := TorusMesh.new()
-		tr.inner_radius = 1.50
-		tr.outer_radius = 1.62
-		ring.mesh = tr
+		var torus_m := TorusMesh.new()
+		torus_m.inner_radius = 1.50
+		torus_m.outer_radius = 1.62
+		ring.mesh = torus_m
 		ring.material_override = left_glow_mat if is_left else right_glow_mat
 		ring.position = p_pos + Vector3(0.0, 0.21, 0.0)
 		stage.add_child(ring)
@@ -522,7 +521,7 @@ func _build_trade_ui() -> void:
 	)
 	top_hbox.add_child(back_btn)
 
-	_profile_id_label = _make_label("PROFIL A  |  ID: SNK-0000-0000", 15, Color("#ffd43b"))
+	_profile_id_label = _make_label("👤 PLAYER ID UNIK PERANGKAT: SNK-0000-0000", 15, Color("#ffd43b"))
 	top_hbox.add_child(_profile_id_label)
 
 	var copy_id_btn := _make_button("[ 📋 SALIN ID SAYA ]", 12)
@@ -537,17 +536,8 @@ func _build_trade_ui() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_hbox.add_child(sp)
 
-	_switch_profile_btn = _make_button("[ 👥 DEMO KULIAH: GANTI KE PROFIL B ]", 12)
-	_switch_profile_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.22, 0.15, 0.05, 0.95), Color("#ffd43b"), 1))
-	_switch_profile_btn.pressed.connect(func() -> void:
-		var new_slot: String = SaveManager.toggle_demo_profile_slot()
-		AudioManager.play_coin_pickup()
-		_pending_offer_code = ""
-		_offer_decision_box.visible = false
-		_set_feedback("👥 Beralih ke PROFIL %s (ID: %s) — 100%% Offline!" % [new_slot, SaveManager.get_player_id()], false)
-		_refresh_all_trade_ui()
-	)
-	top_hbox.add_child(_switch_profile_btn)
+	var device_badge := _make_label("🔐 100% OFFLINE HMAC-SHA256", 12, Color("#63e6be"))
+	top_hbox.add_child(device_badge)
 
 	# --- PANEL UTAMA BAWAH (PARUH BAWAH LAYAR AGAR ALTAR 3D DI ATAS TERLIHAT JELAS) ---
 	var main_panel := PanelContainer.new()
@@ -901,9 +891,10 @@ func _build_qr_ticket_modal(root: Control) -> void:
 
 
 func _build_file_dialogs(root: Control) -> void:
+	var dialog_access: FileDialog.Access = FileDialog.ACCESS_USERDATA if OS.get_name() == "Android" else FileDialog.ACCESS_FILESYSTEM
 	_save_file_dialog = FileDialog.new()
 	_save_file_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
-	_save_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_save_file_dialog.access = dialog_access
 	_save_file_dialog.add_filter("*.snktrade ; Paket Tukar Skin Retro Snake 3D")
 	_save_file_dialog.file_selected.connect(func(path: String) -> void:
 		if OfflineTradeManager.save_code_to_snktrade_file(path, _active_ticket_code, _active_ticket_title):
@@ -917,7 +908,7 @@ func _build_file_dialogs(root: Control) -> void:
 
 	_open_file_dialog = FileDialog.new()
 	_open_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	_open_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_open_file_dialog.access = dialog_access
 	_open_file_dialog.add_filter("*.snktrade ; Paket Tukar Skin Retro Snake 3D")
 	_open_file_dialog.file_selected.connect(func(path: String) -> void:
 		var loaded_code: String = OfflineTradeManager.read_code_from_snktrade_file(path)
@@ -939,12 +930,8 @@ func _connect_signals() -> void:
 
 func _refresh_all_trade_ui() -> void:
 	var pid: String = SaveManager.get_player_id()
-	var slot: String = SaveManager.active_profile_slot
-	var other_slot: String = "B" if slot == "A" else "A"
-
-	_profile_id_label.text = "👤 PROFIL %s   |   PLAYER ID: %s" % [slot, pid]
-	_switch_profile_btn.text = "[ 👥 DEMO KULIAH: GANTI KE PROFIL %s ]" % other_slot
-	_claim_my_id_label.text = "Berikan Player ID aktifmu ke teman pengirim:   %s   (100%% Offline Tanpa Server)" % pid
+	_profile_id_label.text = "👤 PLAYER ID SAYA: %s" % pid
+	_claim_my_id_label.text = "Berikan Player ID unik perangkatmu ke teman pengirim:   %s   (100%% Offline Tanpa Server)" % pid
 
 	for i in range(_tab_buttons.size()):
 		var is_active: bool = (i == current_tab)

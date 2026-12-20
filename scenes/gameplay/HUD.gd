@@ -54,7 +54,6 @@ var _gameover_overlay: Control
 var _gameover_reason_label: Label
 var _gameover_level_label: Label
 var _gameover_score_label: Label
-var _gameover_high_label: Label
 var _gameover_coins_label: Label
 var _gameover_wager_panel: PanelContainer
 var _gameover_wager_label: Label

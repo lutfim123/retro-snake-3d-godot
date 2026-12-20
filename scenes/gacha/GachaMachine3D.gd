@@ -336,10 +336,10 @@ func _show_final_reveal_showcase() -> void:
 
 			# Cincin cahaya tier di bawah kepala ular 3D
 			var ring_mesh := MeshInstance3D.new()
-			var tr := TorusMesh.new()
-			tr.inner_radius = 0.52
-			tr.outer_radius = 0.62
-			ring_mesh.mesh = tr
+			var torus_m := TorusMesh.new()
+			torus_m.inner_radius = 0.52
+			torus_m.outer_radius = 0.62
+			ring_mesh.mesh = torus_m
 			var r_mat := StandardMaterial3D.new()
 			r_mat.albedo_color = r_col
 			r_mat.emission_enabled = true
@@ -475,10 +475,10 @@ func _build_room_and_pedestal_3d() -> void:
 	gold_mat.emission_energy_multiplier = 0.5
 
 	var ped_ring := MeshInstance3D.new()
-	var tr := TorusMesh.new()
-	tr.inner_radius = 1.40
-	tr.outer_radius = 1.50
-	ped_ring.mesh = tr
+	var torus_m := TorusMesh.new()
+	torus_m.inner_radius = 1.40
+	torus_m.outer_radius = 1.50
+	ped_ring.mesh = torus_m
 	ped_ring.material_override = gold_mat
 	ped_ring.position = PEDESTAL_POS + Vector3(0.0, 0.57, 0.0)
 	room.add_child(ped_ring)
@@ -925,10 +925,22 @@ func _refresh_drop_rate_modal_text() -> void:
 
 
 func _connect_signals() -> void:
-	EconomyManager.coins_changed.connect(func(_b: int, _d: int) -> void: _refresh_ui())
+	EconomyManager.coins_changed.connect(_on_economy_coins_changed)
 	InventoryManager.inventory_updated.connect(_refresh_ui)
-	GameManager.fullscreen_toggled.connect(func(_fs: bool) -> void: _refresh_ui())
-	GameManager.mute_toggled.connect(func(_m: bool) -> void: _refresh_ui())
+	GameManager.fullscreen_toggled.connect(_on_fullscreen_changed)
+	GameManager.mute_toggled.connect(_on_mute_changed)
+
+
+func _on_economy_coins_changed(_b: int, _d: int) -> void:
+	_refresh_ui()
+
+
+func _on_fullscreen_changed(_fs: bool) -> void:
+	_refresh_ui()
+
+
+func _on_mute_changed(_m: bool) -> void:
+	_refresh_ui()
 
 
 func _refresh_ui() -> void:

@@ -36,12 +36,14 @@ var _crypto := Crypto.new()
 
 
 func _ready() -> void:
-	SaveManager.profile_switched.connect(func(_slot: String) -> void:
-		InventoryManager._ensure_starter_skin_exists()
-		InventoryManager.inventory_updated.emit()
-		EconomyManager.coins_changed.emit(EconomyManager.get_coins(), 0)
-		trade_state_changed.emit()
-	)
+	SaveManager.profile_switched.connect(_on_profile_switched)
+
+
+func _on_profile_switched(_slot: String) -> void:
+	InventoryManager._ensure_starter_skin_exists()
+	InventoryManager.inventory_updated.emit()
+	EconomyManager.coins_changed.emit(EconomyManager.get_coins(), 0)
+	trade_state_changed.emit()
 
 
 # ==========================================

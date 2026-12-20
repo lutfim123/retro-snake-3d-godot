@@ -275,7 +275,7 @@ func _synth_sequence(segments_cfg: Array, loop_enabled: bool = false) -> AudioSt
 		total_samples += maxi(1, int(round(float(seg.get("dur", 0.05)) * float(SAMPLE_RATE))))
 
 	var pcm_bytes := PackedByteArray()
-	pcm_bytes.resize(total_samples * 2)
+	pcm_bytes.resize((total_samples + 4) * 2)
 
 	var write_index: int = 0
 	var phase: float = 0.0
@@ -315,6 +315,10 @@ func _synth_sequence(segments_cfg: Array, loop_enabled: bool = false) -> AudioSt
 			pcm_bytes.encode_s16(write_index * 2, int_pcm)
 			write_index += 1
 
+	# Guard tail samples (mencegah out-of-bounds cubic interpolation pada resampler AudioTrack ARM64 Android)
+	for pad_i in range(4):
+		pcm_bytes.encode_s16((write_index + pad_i) * 2, 0)
+
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = SAMPLE_RATE
@@ -323,7 +327,7 @@ func _synth_sequence(segments_cfg: Array, loop_enabled: bool = false) -> AudioSt
 	if loop_enabled:
 		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
 		stream.loop_begin = 0
-		stream.loop_end = total_samples
+		stream.loop_end = maxi(1, total_samples - 1)
 	return stream
 
 

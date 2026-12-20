@@ -57,7 +57,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	if event is InputEventMouseButton:
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		_is_dragging_turntable = st.pressed
+	elif event is InputEventScreenDrag and _is_dragging_turntable:
+		var sd := event as InputEventScreenDrag
+		if _turntable_pivot != null:
+			_turntable_pivot.rotation.y += sd.relative.x * 0.011
+	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			_is_dragging_turntable = mb.pressed
@@ -222,10 +229,10 @@ func _build_turntable_podium_3d() -> void:
 	_podium_ring_mat.emission_energy_multiplier = 1.65
 
 	var ring := MeshInstance3D.new()
-	var tr := TorusMesh.new()
-	tr.inner_radius = 2.28
-	tr.outer_radius = 2.39
-	ring.mesh = tr
+	var torus_m := TorusMesh.new()
+	torus_m.inner_radius = 2.28
+	torus_m.outer_radius = 2.39
+	ring.mesh = torus_m
 	ring.material_override = _podium_ring_mat
 	ring.position = Vector3(0.0, 0.43, 0.0)
 	_turntable_pivot.add_child(ring)
@@ -282,6 +289,20 @@ func _build_locker_ui() -> void:
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_hbox.add_child(sp)
+
+	var zoom_in_btn := _make_button("[ 🔍 + ]", 13)
+	zoom_in_btn.pressed.connect(func() -> void:
+		AudioManager.play_click()
+		_zoom_distance = clampf(_zoom_distance - 0.65, ZOOM_MIN, ZOOM_MAX)
+	)
+	top_hbox.add_child(zoom_in_btn)
+
+	var zoom_out_btn := _make_button("[ 🔍 - ]", 13)
+	zoom_out_btn.pressed.connect(func() -> void:
+		AudioManager.play_click()
+		_zoom_distance = clampf(_zoom_distance + 0.65, ZOOM_MIN, ZOOM_MAX)
+	)
+	top_hbox.add_child(zoom_out_btn)
 
 	var to_gacha_btn := _make_button("[ 🔮 KE MESIN GACHA 3D ]", 13)
 	to_gacha_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.22, 0.12, 0.30, 0.95), Color("#cc5de8"), 2))
@@ -395,10 +416,22 @@ func _build_locker_ui() -> void:
 
 
 func _connect_signals() -> void:
-	EconomyManager.coins_changed.connect(func(_b: int, _d: int) -> void: _refresh_all_ui())
+	EconomyManager.coins_changed.connect(_on_economy_coins_changed)
 	InventoryManager.inventory_updated.connect(_refresh_all_ui)
-	GameManager.fullscreen_toggled.connect(func(_fs: bool) -> void: _refresh_all_ui())
-	GameManager.mute_toggled.connect(func(_m: bool) -> void: _refresh_all_ui())
+	GameManager.fullscreen_toggled.connect(_on_fullscreen_changed)
+	GameManager.mute_toggled.connect(_on_mute_changed)
+
+
+func _on_economy_coins_changed(_b: int, _d: int) -> void:
+	_refresh_all_ui()
+
+
+func _on_fullscreen_changed(_fs: bool) -> void:
+	_refresh_all_ui()
+
+
+func _on_mute_changed(_m: bool) -> void:
+	_refresh_all_ui()
 
 
 func _refresh_all_ui() -> void:
